@@ -7,6 +7,10 @@ import re
 from pathlib import Path
 
 from dbtw.data.manifest import read_manifest
+from dbtw.evaluation.contrast import CONTRAST_LEVELS
+from dbtw.evaluation.matching import IOU_THRESHOLD, SCORE_THRESHOLD
+from dbtw.evaluation.metrics import SIGNIFICANCE_LEVEL
+from dbtw.evaluation.sensitivity import DRAWS
 
 ROOT = Path(__file__).resolve().parent.parent
 README = ROOT / "README.md"
@@ -73,3 +77,38 @@ def test_every_manifest_row_is_named_in_the_readme() -> None:
     rows = read_manifest(ROOT / "data_manifest.csv")
     missing = [row.name for row in rows if f"`{row.name}`" not in readme]
     assert not missing, f"Manifest rows not named in README.md: {missing}"
+
+
+def test_deviation_ids_in_the_code_and_in_deviations_md_agree() -> None:
+    """Every `# Deviation Dn` comment has an entry in DEVIATIONS.md, and every entry is used in the code."""
+    used: set[str] = set()
+    for path in sorted([*ROOT.joinpath("src").rglob("*.py"), *ROOT.joinpath("scripts").rglob("*.py")]):
+        used |= set(re.findall(r"# Deviation (D\d+)", path.read_text()))
+    listed = set(re.findall(r"^\| (D\d+) \|", (ROOT / "DEVIATIONS.md").read_text(), re.MULTILINE))
+    assert used == listed, f"In the code only: {sorted(used - listed)}; in DEVIATIONS.md only: {sorted(listed - used)}"
+
+
+# Every phrase in the public documents that states a threshold, tolerance or count, and the constant it states.
+STATED_LIMITS: list[tuple[str, float]] = [
+    (r"IoU > (\d+(?:\.\d+)?)", IOU_THRESHOLD),
+    (r"confidence ≥ (\d+(?:\.\d+)?)", SCORE_THRESHOLD),
+    (r"p < (\d+(?:\.\d+)?)", SIGNIFICANCE_LEVEL),
+    (r"the (three) levels", CONTRAST_LEVELS),
+    (r"range of ([\d,]+) random draws", DRAWS),
+]
+WORDS = {"three": 3.0}
+
+
+def test_stated_limits_match_their_constants() -> None:
+    """Each listed phrase appears in a public document, and every number it states equals its constant."""
+    problems: list[str] = []
+    text = {doc.name: doc.read_text() for doc in PUBLIC_DOCS}
+    for pattern, constant in STATED_LIMITS:
+        found = [(name, m) for name, body in text.items() for m in re.findall(pattern, body)]
+        if not found:
+            problems.append(f"{pattern!r} appears in no public document")
+        for name, stated in found:
+            value = WORDS.get(stated, None) or float(stated.replace(",", ""))
+            if value != constant:
+                problems.append(f"{name}: {pattern!r} states {stated}, the constant is {constant}")
+    assert not problems, problems

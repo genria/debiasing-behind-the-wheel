@@ -91,7 +91,7 @@ and expected SHA-256 hashes:
 | `labels.zip` | The demographic labels of the test pedestrians, the scenario partitions, and the authors' released detections (8 detectors × 10 runs) | Evaluation, and the parity checks against the authors |
 | `overall.zip` | The 8,311 labelled test images from CityPersons, EuroCity Persons and BDD100K | Detection, and the contrast partition |
 | `models.zip` | The eight original checkpoints (the authors' "Pedestrian Detection Models.zip") | Converting the weights to the ported detectors |
-| `authors-repo` | The authors' repository at a pinned commit, for reading their evaluation code | Nothing; read by people |
+| `authors-repo` | The authors' repository at a pinned commit | Their published contrast values, compared with ours by the parity checks; their evaluation code, read by people |
 
 The test images keep their datasets' terms: [Cityscapes](https://www.cityscapes-dataset.com/license/),
 [EuroCity Persons](https://eurocity-dataset.tudelft.nl/) and [BDD100K](https://bdd-data.berkeley.edu/). Read and
@@ -120,3 +120,42 @@ verified copy instead of downloading it.
 The labels describe real people. Use them only for group statistics: never publish, log or commit them for an
 individual pedestrian, and never train a model to predict them. No image, label, detection or checkpoint enters
 git.
+
+## Reproducing
+
+Every step runs inside the container, one `make` target at a time.
+
+1. `make data` fetches and verifies the inputs (see "Data").
+2. `make parity` runs the parity checks against the paper and writes their tables to `results/parity/`.
+
+### Parity with the paper
+
+`make parity` scores the authors' released detections (ten stored runs per detector) with this repository's
+evaluation code and compares the result with every printed cell of the paper's Tables 7–11. The protocol is the
+authors' `evaluation.py`: each labelled pedestrian is matched to the detection with the highest IoU in its image,
+and counts as detected when that IoU > 0.5 and that detection's confidence ≥ 0.5. A difference between groups is
+significant at p < 0.05 (two-sided two-proportion z-test). Tables 7–10 must match to the printed two decimals,
+including which cells are shaded as significant.
+
+It writes:
+
+| File | Holds |
+|---|---|
+| `results/parity/layer1_evaluation.csv` | One line per printed cell: the paper's value and shading, ours, and whether they match |
+| `results/parity/layer1_runs.csv` | For each detector and table, whether the ten released runs give the same counts, and the range of each group's miss rate over them |
+| `results/parity/layer1_contrast.csv` | The contrast partition: our RMS contrast of each image against the authors' published values, our levels against their partition, and the paper's Table 5 counts |
+
+Current outcome, from the committed tables:
+
+- Tables 7, 9 and 10 match in every value and every significance mark. All ten released runs give identical
+  counts, for every detector and table.
+- Table 8 matches except two cells that the paper prints wrongly: the "Average" light-skin miss rate in daytime
+  and its EOD. The authors' workbook types that row's total as 2319 where every detector row has 2313; with 2313,
+  the miss rate is ours and equals the mean of the paper's own eight detector rows. The evidence is in
+  `PAPER_ERRORS` in `src/dbtw/parity/layer1.py`, and those two cells are required to differ.
+- Table 11 resamples the adults, and the paper gives no seed ([DEVIATIONS.md](DEVIATIONS.md), D2). The child
+  miss rates match exactly. 90 of the 96 cells match. At 20 % adults, the paper's adult miss rates for CSP, MGAN
+  and PRNet, and their EODs, lie below the range of 1,000 random draws, so `make parity` fails on those six
+  cells.
+- The contrast partition matches: the RMS contrast of all 5,933 images equals the authors' values to two
+  decimals, and the three levels hold 1,163, 3,933 and 837 images, as in the paper's Table 5.

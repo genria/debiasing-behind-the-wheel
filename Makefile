@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help in-container deps lint typecheck test check format clean image container shell data
+.PHONY: help in-container deps lint typecheck test check format clean image container shell data parity
 
 ## Stop unless running inside the work container, so nothing is installed or cached on the host
 in-container:
@@ -35,6 +35,10 @@ format: in-container
 # Fetch the external inputs into DATA_DIR and verify every row of data_manifest.csv
 data: in-container
 	uv run python -m dbtw.data.fetch
+
+# Run the parity layers on the verified data and write their tables to results/parity/
+parity: in-container
+	uv run pytest -m parity
 
 IMAGE ?= dbtw
 CONTAINER ?= dbtw
