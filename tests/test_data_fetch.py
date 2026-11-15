@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from dbtw.data import fetch
-from dbtw.data.manifest import COLUMNS, ManifestError, read_manifest, sha256_file, tree_sha256
+from dbtw.data.manifest import COLUMNS, ManifestError, extract_zip, read_manifest, sha256_file, tree_sha256
 
 ARCHIVE_MEMBERS = {"a/one.txt": b"1 10 20 30 40\n", "b/two.txt": b"0 5 5 50 90\n"}
 
@@ -209,7 +209,108 @@ def test_missing_data_dir_exits_with_an_error(tmp_path: Path) -> None:
 
 
 def test_committed_manifest_rows_have_a_source_a_licence_and_a_hash() -> None:
-    """Every row of the committed manifest names its source and licence and has an expected hash."""
+    """Every committed row has a licence and a tree hash, and every Drive row also a file hash."""
     rows = read_manifest(Path(__file__).resolve().parent.parent / "data_manifest.csv")
-    incomplete = [row.name for row in rows if not row.licence or not (row.sha256 or row.tree_sha256)]
+    incomplete = [
+        row.name
+        for row in rows
+        if not row.licence or not row.tree_sha256 or (row.source.startswith("gdrive:") and not row.sha256)
+    ]
     assert not incomplete, f"Manifest rows without a licence or an expected hash: {incomplete}"
+
+
+def test_unset_data_dir_does_not_fall_back_to_the_current_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_download: list[str]
+) -> None:
+    """With DATA_DIR unset and no --data-dir, make data refuses instead of filling the working directory."""
+    monkeypatch.delenv("DATA_DIR", raising=False)
+    monkeypatch.chdir(tmp_path)
+    manifest = write_manifest(tmp_path / "data_manifest.csv", [{"name": "labels.zip", "source": "gdrive:X"}])
+    assert fetch.main(["--manifest", str(manifest)]) == 1
+    assert no_download == []
+
+
+class FakeResponse:
+    """A stand-in for urlopen's response: a content type and a body read in chunks."""
+
+    def __init__(self, content_type: str, body: bytes) -> None:
+        """Serve `body` with `content_type`."""
+        self.content_type = content_type
+        self.body = body
+        self.headers = self
+
+    def get_content_type(self) -> str:
+        """The response's content type."""
+        return self.content_type
+
+    def read(self, size: int) -> bytes:
+        """The next chunk of the body."""
+        chunk, self.body = self.body[:size], self.body[size:]
+        return chunk
+
+    def __enter__(self) -> "FakeResponse":
+        """Enter the context, as urlopen's response does."""
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        """Leave the context."""
+        return None
+
+
+def test_download_writes_through_a_part_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The file appears under its name only once complete; no .part file is left."""
+    monkeypatch.setattr(fetch.urllib.request, "urlopen", lambda url: FakeResponse("application/zip", b"payload"))  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType] stands in for urlopen
+    fetch.download_drive_file("ID", tmp_path / "labels.zip")
+    assert (tmp_path / "labels.zip").read_bytes() == b"payload"
+    assert not (tmp_path / "labels.zip.part").exists()
+
+
+def test_download_refuses_a_drive_web_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A Drive quota or access page is refused, and nothing is stored under the file's name."""
+    monkeypatch.setattr(fetch.urllib.request, "urlopen", lambda url: FakeResponse("text/html", b"<html>"))  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType] stands in for urlopen
+    with pytest.raises(fetch.FetchError, match=r"labels\.zip: Drive returned a web page"):
+        fetch.download_drive_file("ID", tmp_path / "labels.zip")
+    assert not (tmp_path / "labels.zip").exists()
+
+
+def test_failed_download_is_logged_with_the_file_name(
+    tmp_path: Path,
+    data_dir: Path,
+    archive_row: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A download that fails names the file in the log, and the row then fails as missing."""
+
+    def fail(file_id: str, destination: Path) -> None:
+        raise fetch.FetchError(f"{destination.name}: download failed: offline")
+
+    monkeypatch.setattr(fetch, "download_drive_file", fail)
+    (data_dir / "labels.zip").unlink()
+    assert run(tmp_path, data_dir, [archive_row]) == 1
+    assert "labels.zip: download failed" in caplog.text
+
+
+def test_repository_is_cloned_at_its_pinned_commit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A git source is cloned, then its commit checked out."""
+    commands: list[list[str]] = []
+    monkeypatch.setattr(fetch.subprocess, "run", lambda command, check: commands.append(command))  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType] records the git calls
+    fetch.clone_repository("git:https://example.org/repo.git@abc123", tmp_path / "authors-repo")
+    assert commands == [
+        ["git", "clone", "--quiet", "https://example.org/repo.git", str(tmp_path / "authors-repo")],
+        ["git", "-C", str(tmp_path / "authors-repo"), "checkout", "--quiet", "abc123"],
+    ]
+
+
+def test_extraction_clears_a_leftover_partial_directory(tmp_path: Path) -> None:
+    """A .partial directory left by an interrupted extraction is replaced, not merged into."""
+    archive = tmp_path / "labels.zip"
+    make_archive(archive)
+    (tmp_path / "labels.partial" / "stale").mkdir(parents=True)
+    extract_zip(archive, tmp_path / "labels")
+    assert sorted(p.relative_to(tmp_path / "labels").as_posix() for p in (tmp_path / "labels").rglob("*.txt")) == [
+        "a/one.txt",
+        "b/two.txt",
+    ]
+    assert not (tmp_path / "labels" / "stale").exists()
+    assert not (tmp_path / "labels.partial").exists()

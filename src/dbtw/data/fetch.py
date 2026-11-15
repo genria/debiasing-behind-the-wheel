@@ -152,12 +152,13 @@ def main(argv: list[str]) -> int:
     """Fetch and verify every manifest row; return 0 only if every row passes."""
     parser = argparse.ArgumentParser(prog="make data", description="Fetch and verify the external inputs.")
     parser.add_argument("--manifest", type=Path, default=Path("data_manifest.csv"))
-    parser.add_argument("--data-dir", type=Path, default=Path(os.environ.get("DATA_DIR", "")))
+    parser.add_argument("--data-dir", type=Path, default=None, help="default: the DATA_DIR environment variable")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     manifest: Path = args.manifest
-    data_dir: Path = args.data_dir
-    if not str(data_dir) or not data_dir.is_dir():
+    # An unset DATA_DIR must not fall back to the current directory: that would put the data in the repository.
+    data_dir: Path | None = args.data_dir or (Path(os.environ["DATA_DIR"]) if os.environ.get("DATA_DIR") else None)
+    if data_dir is None or not data_dir.is_dir():
         print(f"DATA_DIR {str(data_dir)!r} is not a directory; set DATA_DIR or pass --data-dir", file=sys.stderr)
         return 1
     try:

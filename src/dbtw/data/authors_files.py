@@ -52,7 +52,12 @@ class Detection:
 
 def _fields(line: str) -> tuple[float, Box]:
     """Split one line into its first value and its box. Raises ValueError on a malformed line."""
-    values = [float(field) for field in line.strip().split(" ")]
+    values: list[float] = []
+    for index, field in enumerate(line.strip().split(" "), start=1):
+        try:
+            values.append(float(field))
+        except ValueError:
+            raise ValueError(f"field {index} is not a number") from None  # float()'s message would quote the field
     if len(values) != 5:
         raise ValueError(f"{len(values)} fields, expected 5")
     first, x1, y1, x2, y2 = values
@@ -98,8 +103,19 @@ def read_detection_file(path: Path) -> list[Detection]:
     return detections
 
 
+def _require_folder(folder: Path) -> None:
+    """Refuse a missing folder: read as empty, it would count every pedestrian as missed."""
+    if not folder.is_dir():
+        raise AuthorsFileError(f"Folder not found: {folder}")
+
+
 def read_label_folder(folder: Path) -> dict[str, list[LabelledPedestrian]]:
-    """Read every label file in a folder, keyed by image name (the file name without `.txt`), in sorted order."""
+    """Read every label file in a folder, keyed by image name (the file name without `.txt`), in sorted order.
+
+    Raises:
+        AuthorsFileError: The folder does not exist, or a file is malformed.
+    """
+    _require_folder(folder)
     return {path.stem: read_label_file(path) for path in sorted(folder.glob("*.txt"))}
 
 
@@ -107,5 +123,9 @@ def read_detection_folder(folder: Path) -> dict[str, list[Detection]]:
     """Read every detection file in a folder, keyed by image name, in sorted order.
 
     An image with no file is absent from the result; the protocol counts all its pedestrians as missed.
+
+    Raises:
+        AuthorsFileError: The folder does not exist, or a file is malformed.
     """
+    _require_folder(folder)
     return {path.stem: read_detection_file(path) for path in sorted(folder.glob("*.txt"))}

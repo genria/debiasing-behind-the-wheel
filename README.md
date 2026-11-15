@@ -111,11 +111,11 @@ same name (`labels/`, `overall/`, `models/`) and checks:
   `path  sha256` lines of its files)
 - each MMDetection checkpoint against the SHA-256 prefix in its file name
 
-It reports every row and exits with an error if any file is missing, any hash differs or any checkpoint fails its
-check. The authors' Faster R-CNN checkpoint is truncated (a partial browser download, with `.crdownload` after
-`.pth`): `make data` reports it and exits with an error while every other check passes. Keep a backup of
-`DATA_DIR` after the first verified run: the labels and released detections exist only on the authors' Drive,
-and `make data` reuses a verified copy instead of downloading it.
+It reports every row and exits with an error if any file is missing, any hash differs or any checkpoint fails its check.
+The authors' Faster R-CNN checkpoint is truncated (a partial browser download, with `.crdownload` after `.pth`): `make
+data` reports it and exits with an error while every other check passes. Keep a backup of `DATA_DIR` once `labels.zip`
+and `overall.zip` verify: the labels and released detections exist only on the authors' Drive, and `make data` reuses a
+verified copy instead of downloading it.
 
 The labels describe real people. Use them only for group statistics: never publish, log or commit them for an
 individual pedestrian, and never train a model to predict them. No image, label, detection or checkpoint enters
