@@ -6,6 +6,8 @@ Each check is an inventory test: it loops over every member and fails with the l
 import re
 from pathlib import Path
 
+from dbtw.data.manifest import read_manifest
+
 ROOT = Path(__file__).resolve().parent.parent
 README = ROOT / "README.md"
 MAKEFILE = ROOT / "Makefile"
@@ -63,3 +65,11 @@ def test_public_documents_have_no_future_tense() -> None:
             if match:
                 hits.append(f"{doc.name}:{number}: {match.group(0)!r}")
     assert not hits, f"Future-tense phrases in the public documents: {hits}"
+
+
+def test_every_manifest_row_is_named_in_the_readme() -> None:
+    """Every external input in data_manifest.csv is named in the README, in backquotes."""
+    readme = README.read_text()
+    rows = read_manifest(ROOT / "data_manifest.csv")
+    missing = [row.name for row in rows if f"`{row.name}`" not in readme]
+    assert not missing, f"Manifest rows not named in README.md: {missing}"

@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help in-container deps lint typecheck test check format clean image container shell
+.PHONY: help in-container deps lint typecheck test check format clean image container shell data
 
 ## Stop unless running inside the work container, so nothing is installed or cached on the host
 in-container:
@@ -31,6 +31,10 @@ check: lint typecheck test
 format: in-container
 	uv run ruff check --fix .
 	uv run ruff format .
+
+# Fetch the external inputs into DATA_DIR and verify every row of data_manifest.csv
+data: in-container
+	uv run python -m dbtw.data.fetch
 
 IMAGE ?= dbtw
 CONTAINER ?= dbtw

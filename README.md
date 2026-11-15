@@ -80,3 +80,43 @@ make check   # lint, strict type check, tests
 `make lint`, `make typecheck` and `make test` run the three parts of `make check`, `make format` applies ruff's
 fixes and formatting, `make deps` resyncs the environment with `uv.lock`, and `make clean` removes tool caches.
 These targets refuse to run on the host. `make help` lists every target, and runs anywhere.
+
+## Data
+
+The experiment reads the authors' copies of their inputs, listed in `data_manifest.csv` with their sources, terms
+and expected SHA-256 hashes:
+
+| Input | Holds | Used for |
+|---|---|---|
+| `labels.zip` | The demographic labels of the test pedestrians, the scenario partitions, and the authors' released detections (8 detectors × 10 runs) | Evaluation, and the parity checks against the authors |
+| `overall.zip` | The 8,311 labelled test images from CityPersons, EuroCity Persons and BDD100K | Detection, and the contrast partition |
+| `models.zip` | The eight original checkpoints (the authors' "Pedestrian Detection Models.zip") | Converting the weights to the ported detectors |
+| `authors-repo` | The authors' repository at a pinned commit, for reading their evaluation code | Nothing; read by people |
+
+The test images keep their datasets' terms: [Cityscapes](https://www.cityscapes-dataset.com/license/),
+[EuroCity Persons](https://eurocity-dataset.tudelft.nl/) and [BDD100K](https://bdd-data.berkeley.edu/). Read and
+accept each before you fetch the data. The authors' labels, detections and checkpoints come with no stated licence.
+
+Inside the container:
+
+```bash
+make data
+```
+
+`make data` downloads each Drive file into `DATA_DIR`, unless a copy whose hash matches the manifest is already
+there, and clones the authors' repository at its pinned commit. It extracts each archive into a directory of the
+same name (`labels/`, `overall/`, `models/`) and checks:
+
+- every file's SHA-256, and the hash of each archive's extracted contents (`tree_sha256`: the SHA-256 of the sorted
+  `path  sha256` lines of its files)
+- each MMDetection checkpoint against the SHA-256 prefix in its file name
+
+It reports every row and exits with an error if any file is missing, any hash differs or any checkpoint fails its
+check. The authors' Faster R-CNN checkpoint is truncated (a partial browser download, with `.crdownload` after
+`.pth`): `make data` reports it and exits with an error while every other check passes. Keep a backup of
+`DATA_DIR` after the first verified run: the labels and released detections exist only on the authors' Drive,
+and `make data` reuses a verified copy instead of downloading it.
+
+The labels describe real people. Use them only for group statistics: never publish, log or commit them for an
+individual pedestrian, and never train a model to predict them. No image, label, detection or checkpoint enters
+git.

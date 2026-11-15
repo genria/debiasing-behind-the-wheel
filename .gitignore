@@ -5,7 +5,7 @@ __pycache__/
 .ruff_cache/
 
 # External data never enters git; DATA_DIR lives outside the repository, and this is a guard
-data/
+/data/
 
 # Local settings
 .envrc
