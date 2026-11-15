@@ -83,19 +83,22 @@ These targets refuse to run on the host. `make help` lists every target, and run
 
 ## Data
 
-The experiment reads the authors' copies of their inputs, listed in `data_manifest.csv` with their sources, terms
-and expected SHA-256 hashes:
+The experiment reads the authors' copies of their inputs, and one checkpoint from the MMDetection model zoo where
+the authors' copy is incomplete. All are listed in `data_manifest.csv` with their sources, terms and expected SHA-256
+hashes:
 
 | Input | Holds | Used for |
 |---|---|---|
 | `labels.zip` | The demographic labels of the test pedestrians, the scenario partitions, and the authors' released detections (8 detectors × 10 runs) | Evaluation, and the parity checks against the authors |
 | `overall.zip` | The 8,311 labelled test images from CityPersons, EuroCity Persons and BDD100K | Detection, and the contrast partition |
 | `models.zip` | The eight original checkpoints (the authors' "Pedestrian Detection Models.zip") | Converting the weights to the ported detectors |
+| `faster_rcnn_x101_64x4d_fpn_mstrain_3x_coco_20210524_124528-26c63de6.pth` | The Faster R-CNN checkpoint, from the MMDetection model zoo: the authors' copy in `models.zip` is a partial download of this file (deviation D5) | Converting the Faster R-CNN weights |
 | `authors-repo` | The authors' repository at a pinned commit | Their published contrast values, compared with ours by the parity checks; their evaluation code, read by people |
 
 The test images keep their datasets' terms: [Cityscapes](https://www.cityscapes-dataset.com/license/),
 [EuroCity Persons](https://eurocity-dataset.tudelft.nl/) and [BDD100K](https://bdd-data.berkeley.edu/). Read and
-accept each before you fetch the data. The authors' labels, detections and checkpoints come with no stated licence.
+accept each before you fetch the data. The authors' labels, detections and checkpoints come with no stated licence,
+and nor do the MMDetection model zoo's checkpoints; MMDetection itself is released under Apache 2.0.
 
 Inside the container:
 
@@ -103,17 +106,18 @@ Inside the container:
 make data
 ```
 
-`make data` downloads each Drive file into `DATA_DIR`, unless a copy whose hash matches the manifest is already
-there, and clones the authors' repository at its pinned commit. It extracts each archive into a directory of the
+`make data` downloads each Drive file and the model-zoo checkpoint into `DATA_DIR`, unless a copy whose hash matches
+the manifest is already there, and clones the authors' repository at its pinned commit. It extracts each archive into a directory of the
 same name (`labels/`, `overall/`, `models/`) and checks:
 
 - every file's SHA-256, and the hash of each archive's extracted contents (`tree_sha256`: the SHA-256 of the sorted
   `path  sha256` lines of its files)
-- each MMDetection checkpoint against the SHA-256 prefix in its file name
+- each MMDetection checkpoint against the SHA-256 prefix in its file name. The authors' Faster R-CNN checkpoint is a
+  partial browser download (`.crdownload` after `.pth`) and fails this check; it passes only because it is a byte
+  prefix of the model-zoo checkpoint, which verifies (D5)
 
 It reports every row and exits with an error if any file is missing, any hash differs or any checkpoint fails its check.
-The authors' Faster R-CNN checkpoint is truncated (a partial browser download, with `.crdownload` after `.pth`): `make
-data` reports it and exits with an error while every other check passes. Keep a backup of `DATA_DIR` once `labels.zip`
+Keep a backup of `DATA_DIR` once `labels.zip`
 and `overall.zip` verify: the labels and released detections exist only on the authors' Drive, and `make data` reuses a
 verified copy instead of downloading it.
 

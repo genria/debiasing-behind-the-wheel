@@ -59,10 +59,10 @@ def no_download(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Record download calls instead of reaching the network; a call leaves no file."""
     calls: list[str] = []
 
-    def record(file_id: str, destination: Path) -> None:
-        calls.append(file_id)
+    def record(url: str, destination: Path) -> None:
+        calls.append(url)
 
-    monkeypatch.setattr(fetch, "download_drive_file", record)
+    monkeypatch.setattr(fetch, "download_file", record)
     return calls
 
 
@@ -101,7 +101,7 @@ def test_wrong_hash_stops_make_data(
     """A file whose hash differs from the manifest is fetched again, and still failing it stops the run."""
     archive_row["sha256"] = "0" * 64
     assert run(tmp_path, data_dir, [archive_row]) == 1
-    assert no_download == ["FILEID"]
+    assert no_download == [fetch.DRIVE_URL.format(file_id="FILEID")]
     assert "sha256 mismatch" in capsys.readouterr().out
 
 
@@ -188,10 +188,77 @@ def test_checkpoint_with_wrong_hash_suffix_fails(tmp_path: Path) -> None:
     (tmp_path / "faster_20210524-00000000.pth.crdownload").write_bytes(content)
     (tmp_path / "__MACOSX").mkdir()
     (tmp_path / "__MACOSX" / "._yolox_20211126-00000000.pth").write_bytes(b"metadata")
-    assert fetch.check_mmdet_checkpoints(tmp_path) == [
+    assert fetch.check_mmdet_checkpoints(tmp_path, {}) == [
         "checkpoint faster_20210524-00000000.pth.crdownload does not match its hash suffix",
         "checkpoint retinanet_20200130-00000000.pth does not match its hash suffix",
     ]
+
+
+CHECKPOINT = b"complete weights"
+CHECKPOINT_NAME = f"faster_20210524-{hashlib.sha256(CHECKPOINT).hexdigest()[:8]}.pth"
+
+
+@pytest.fixture
+def replacement_rows(data_dir: Path) -> list[dict[str, str]]:
+    """An archive holding a partial checkpoint download, and a URL row for the complete file, both in DATA_DIR."""
+    members = {f"models/{CHECKPOINT_NAME}.crdownload": CHECKPOINT[:8]}
+    make_archive(data_dir / "models.zip", members)
+    (data_dir / CHECKPOINT_NAME).write_bytes(CHECKPOINT)
+    archive = {
+        "name": "models.zip",
+        "source": "gdrive:MODELS",
+        "licence": "terms",
+        "sha256": sha256_file(data_dir / "models.zip"),
+        "tree_sha256": expected_tree(members),
+        "used_by": "make convert",
+    }
+    complete = {
+        "name": CHECKPOINT_NAME,
+        "source": f"https://example.org/{CHECKPOINT_NAME}",
+        "licence": "terms",
+        "sha256": hashlib.sha256(CHECKPOINT).hexdigest(),
+        "used_by": "make convert",
+    }
+    return [archive, complete]
+
+
+def test_partial_checkpoint_passes_when_a_manifest_row_holds_its_complete_file(
+    tmp_path: Path, data_dir: Path, replacement_rows: list[dict[str, str]], no_download: list[str]
+) -> None:
+    """A partial download that is a byte prefix of a verified manifest file of the same name passes."""
+    assert run(tmp_path, data_dir, replacement_rows) == 0
+    assert no_download == []
+
+
+def test_partial_checkpoint_fails_when_it_is_not_a_prefix_of_the_complete_file(
+    tmp_path: Path,
+    data_dir: Path,
+    replacement_rows: list[dict[str, str]],
+    no_download: list[str],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A complete file that does not start with the partial download's bytes does not replace it."""
+    other = b"other weights, same length"
+    (data_dir / CHECKPOINT_NAME).write_bytes(other)
+    replacement_rows[1]["sha256"] = hashlib.sha256(other).hexdigest()
+    assert run(tmp_path, data_dir, replacement_rows) == 1
+    assert "models.zip: FAILED" in capsys.readouterr().out
+
+
+def test_partial_checkpoint_fails_without_a_replacement_row(
+    tmp_path: Path, data_dir: Path, replacement_rows: list[dict[str, str]], no_download: list[str]
+) -> None:
+    """With no manifest row for its complete file, a partial download still fails its check."""
+    assert run(tmp_path, data_dir, replacement_rows[:1]) == 1
+
+
+def test_url_row_is_downloaded_from_its_url(
+    tmp_path: Path, data_dir: Path, replacement_rows: list[dict[str, str]], no_download: list[str]
+) -> None:
+    """A URL row whose file is absent is downloaded from the URL itself, then fails as missing here."""
+    (data_dir / CHECKPOINT_NAME).unlink()
+    assert run(tmp_path, data_dir, replacement_rows[1:]) == 1
+    assert no_download == [f"https://example.org/{CHECKPOINT_NAME}"]
 
 
 def test_manifest_with_wrong_header_is_refused(tmp_path: Path) -> None:
@@ -209,12 +276,14 @@ def test_missing_data_dir_exits_with_an_error(tmp_path: Path) -> None:
 
 
 def test_committed_manifest_rows_have_a_source_a_licence_and_a_hash() -> None:
-    """Every committed row has a licence and a tree hash, and every Drive row also a file hash."""
+    """Every row has a licence; every downloaded file a file hash; every archive and repository a tree hash."""
     rows = read_manifest(Path(__file__).resolve().parent.parent / "data_manifest.csv")
     incomplete = [
         row.name
         for row in rows
-        if not row.licence or not row.tree_sha256 or (row.source.startswith("gdrive:") and not row.sha256)
+        if not row.licence
+        or (fetch.is_downloaded(row) and not row.sha256)
+        or ((row.is_archive or row.source.startswith("git:")) and not row.tree_sha256)
     ]
     assert not incomplete, f"Manifest rows without a licence or an expected hash: {incomplete}"
 
@@ -260,7 +329,7 @@ class FakeResponse:
 def test_download_writes_through_a_part_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The file appears under its name only once complete; no .part file is left."""
     monkeypatch.setattr(fetch.urllib.request, "urlopen", lambda url: FakeResponse("application/zip", b"payload"))  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType] stands in for urlopen
-    fetch.download_drive_file("ID", tmp_path / "labels.zip")
+    fetch.download_file("https://example.org/labels.zip", tmp_path / "labels.zip")
     assert (tmp_path / "labels.zip").read_bytes() == b"payload"
     assert not (tmp_path / "labels.zip.part").exists()
 
@@ -268,8 +337,8 @@ def test_download_writes_through_a_part_file(tmp_path: Path, monkeypatch: pytest
 def test_download_refuses_a_drive_web_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A Drive quota or access page is refused, and nothing is stored under the file's name."""
     monkeypatch.setattr(fetch.urllib.request, "urlopen", lambda url: FakeResponse("text/html", b"<html>"))  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType] stands in for urlopen
-    with pytest.raises(fetch.FetchError, match=r"labels\.zip: Drive returned a web page"):
-        fetch.download_drive_file("ID", tmp_path / "labels.zip")
+    with pytest.raises(fetch.FetchError, match=r"labels\.zip: the server returned a web page"):
+        fetch.download_file("https://example.org/labels.zip", tmp_path / "labels.zip")
     assert not (tmp_path / "labels.zip").exists()
 
 
@@ -282,10 +351,10 @@ def test_failed_download_is_logged_with_the_file_name(
 ) -> None:
     """A download that fails names the file in the log, and the row then fails as missing."""
 
-    def fail(file_id: str, destination: Path) -> None:
+    def fail(url: str, destination: Path) -> None:
         raise fetch.FetchError(f"{destination.name}: download failed: offline")
 
-    monkeypatch.setattr(fetch, "download_drive_file", fail)
+    monkeypatch.setattr(fetch, "download_file", fail)
     (data_dir / "labels.zip").unlink()
     assert run(tmp_path, data_dir, [archive_row]) == 1
     assert "labels.zip: download failed" in caplog.text

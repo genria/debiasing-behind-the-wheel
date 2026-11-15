@@ -3,16 +3,21 @@
 Usage:
     python -m dbtw.data.fetch [--manifest PATH] [--data-dir PATH]
 
-For each manifest row, in order:
+First every manifest row is fetched, in order:
 
-1. A Drive file already in `DATA_DIR` whose SHA-256 matches the manifest is kept; any other is downloaded again.
-   An archive that is absent while its extracted directory exists (a copy assembled by hand) is not downloaded:
-   the directory is checked alone, in step 3. A repository is cloned at its pinned commit unless its directory
-   exists.
-2. The file's SHA-256 is checked against the manifest.
+1. A downloaded file (from the authors' Drive or from a URL) already in `DATA_DIR` whose SHA-256 matches the
+   manifest is kept; any other is downloaded again. An archive that is absent while its extracted directory exists
+   (a copy assembled by hand) is not downloaded: the directory is checked alone, in step 3. A repository is cloned
+   at its pinned commit unless its directory exists.
+
+Then every row is verified, in order:
+
+2. A downloaded file's SHA-256 is checked against the manifest.
 3. An archive is extracted into a directory named after it, unless that directory exists; the extracted contents
    (or the repository's files) are checked against `tree_sha256`.
-4. Every MMDetection checkpoint whose file name ends in a hash prefix is checked against that prefix.
+4. Every MMDetection checkpoint inside an archive whose file name ends in a hash prefix is checked against that
+   prefix. A partial download (such as `.pth.crdownload`) that fails the check passes only when a manifest row
+   holds the complete file under the same name without the suffix, and the partial file is a byte prefix of it.
 
 A row with a missing file, a failed download, a mismatch or no expected hash or licence is reported, the remaining
 rows are still checked, and the run exits with status 1. The computed hashes are printed, so a maintainer can
@@ -45,17 +50,30 @@ class FetchError(Exception):
     """A download or clone failed."""
 
 
-def download_drive_file(file_id: str, destination: Path) -> None:
-    """Download a public Drive file to `destination`, through a `.part` file renamed at the end.
+def is_downloaded(row: ManifestRow) -> bool:
+    """Whether the row is a single file downloaded from the authors' Drive or from a URL."""
+    return row.source.startswith(("gdrive:", "https://"))
+
+
+def download_url(row: ManifestRow) -> str:
+    """The URL a downloaded row's file is fetched from."""
+    if row.source.startswith("gdrive:"):
+        return DRIVE_URL.format(file_id=row.source.removeprefix("gdrive:"))
+    return row.source
+
+
+def download_file(url: str, destination: Path) -> None:
+    """Download `url` to `destination`, through a `.part` file renamed at the end.
 
     Raises:
-        FetchError: The request failed, or Drive answered with a web page instead of the file.
+        FetchError: The request failed, or the server answered with a web page (a Drive quota or access page)
+            instead of the file.
     """
     partial = destination.with_name(destination.name + ".part")
     try:
-        with urllib.request.urlopen(DRIVE_URL.format(file_id=file_id)) as response, partial.open("wb") as f:
+        with urllib.request.urlopen(url) as response, partial.open("wb") as f:
             if response.headers.get_content_type() == "text/html":
-                raise FetchError(f"{destination.name}: Drive returned a web page, not the file (quota or access)")
+                raise FetchError(f"{destination.name}: the server returned a web page, not the file (quota or access)")
             written = 0
             while chunk := response.read(CHUNK_BYTES):
                 f.write(chunk)
@@ -90,7 +108,7 @@ def fetch_row(row: ManifestRow, data_dir: Path) -> None:
         FetchError: The download or clone failed, or the source scheme is unknown.
     """
     path = data_dir / row.name
-    if row.source.startswith("gdrive:"):
+    if is_downloaded(row):
         if path.exists() and row.sha256 and sha256_file(path) == row.sha256:
             logger.info("%s: verified copy present, not downloaded", row.name)
             return
@@ -98,7 +116,7 @@ def fetch_row(row: ManifestRow, data_dir: Path) -> None:
             logger.info("%s: only the extracted directory is present; checking it alone", row.name)
             return
         logger.info("%s: downloading", row.name)
-        download_drive_file(row.source.removeprefix("gdrive:"), path)
+        download_file(download_url(row), path)
     elif row.source.startswith("git:"):
         if not path.exists():
             clone_repository(row.source, path)
@@ -106,20 +124,48 @@ def fetch_row(row: ManifestRow, data_dir: Path) -> None:
         raise FetchError(f"{row.name}: unknown source scheme in {row.source!r}")
 
 
-def check_mmdet_checkpoints(root: Path) -> list[str]:
-    """Return one problem per checkpoint under `root` whose SHA-256 does not start with its file name's hash suffix."""
+def is_byte_prefix(partial: Path, complete: Path) -> bool:
+    """Whether the bytes of `partial` are the first bytes of `complete`."""
+    if partial.stat().st_size > complete.stat().st_size:
+        return False
+    with partial.open("rb") as p, complete.open("rb") as c:
+        while chunk := p.read(CHUNK_BYTES):
+            if c.read(len(chunk)) != chunk:
+                return False
+    return True
+
+
+def check_mmdet_checkpoints(root: Path, complete_files: dict[str, Path]) -> list[str]:
+    """Return one problem per checkpoint under `root` whose SHA-256 does not start with its file name's hash suffix.
+
+    Args:
+        root: The directory to search.
+        complete_files: Downloaded manifest files by name. A partial download that fails its check passes when the
+            file it was meant to be is among them and starts with the partial file's bytes.
+    """
     problems: list[str] = []
     for path in sorted(root.rglob("*.pth*")):
         if "__MACOSX" in path.parts or path.name.startswith("._"):
             continue  # macOS archive metadata, not a checkpoint
         match = MMDET_HASH_SUFFIX.search(path.name)
-        if match and not sha256_file(path).startswith(match.group(1)):
-            problems.append(f"checkpoint {path.relative_to(root).as_posix()} does not match its hash suffix")
+        if not match or sha256_file(path).startswith(match.group(1)):
+            continue
+        relative = path.relative_to(root).as_posix()
+        partial_suffix = match.group(2)
+        # Deviation D5: the authors' partial Faster R-CNN download is replaced by the model zoo's complete file.
+        complete = complete_files.get(path.name.removesuffix(partial_suffix)) if partial_suffix else None
+        if complete is not None and complete.exists() and is_byte_prefix(path, complete):
+            logger.warning("checkpoint %s is a partial download, replaced by %s", relative, complete.name)
+            continue
+        problems.append(f"checkpoint {relative} does not match its hash suffix")
     return problems
 
 
-def verify_row(row: ManifestRow, data_dir: Path) -> list[str]:
-    """Check one row against the manifest, extracting an archive first if needed. Return its problems."""
+def verify_row(row: ManifestRow, data_dir: Path, complete_files: dict[str, Path]) -> list[str]:
+    """Check one row against the manifest, extracting an archive first if needed. Return its problems.
+
+    `complete_files` is passed to `check_mmdet_checkpoints`.
+    """
     problems: list[str] = []
     if not row.licence:
         problems.append("no licence recorded")
@@ -127,12 +173,14 @@ def verify_row(row: ManifestRow, data_dir: Path) -> list[str]:
     contents = data_dir / row.extracted_name if row.is_archive else path
     if not path.exists() and not (row.is_archive and contents.exists()):
         return [*problems, "missing"]
-    if path.exists() and row.source.startswith("gdrive:"):
+    if path.exists() and is_downloaded(row):
         actual = sha256_file(path)
         if not row.sha256:
             problems.append(f"no expected sha256; the file's is {actual}")
         elif actual != row.sha256:
             return [*problems, f"sha256 mismatch: expected {row.sha256}, got {actual}"]
+    if not row.is_archive and is_downloaded(row):
+        return problems  # a single file: its SHA-256 is the whole check
     if row.is_archive:
         if not contents.exists():
             logger.info("%s: extracting", row.name)
@@ -145,7 +193,7 @@ def verify_row(row: ManifestRow, data_dir: Path) -> list[str]:
         problems.append(f"no expected tree_sha256; the contents' is {actual_tree}")
     elif actual_tree != row.tree_sha256:
         problems.append(f"tree_sha256 mismatch: expected {row.tree_sha256}, got {actual_tree}")
-    return problems + check_mmdet_checkpoints(contents)
+    return problems + check_mmdet_checkpoints(contents, complete_files)
 
 
 def main(argv: list[str]) -> int:
@@ -167,13 +215,16 @@ def main(argv: list[str]) -> int:
         print(f"Cannot read the manifest: {e}", file=sys.stderr)
         return 1
 
-    failed = 0
+    # Every row is fetched before any is verified: an archive's check can depend on another row's file.
     for row in rows:
         try:
             fetch_row(row, data_dir)
         except FetchError as e:
             logger.error("%s", e)
-        problems = verify_row(row, data_dir)
+    complete_files = {row.name: data_dir / row.name for row in rows if is_downloaded(row) and not row.is_archive}
+    failed = 0
+    for row in rows:
+        problems = verify_row(row, data_dir, complete_files)
         print(f"{row.name}: {'ok' if not problems else 'FAILED'}")
         for problem in problems:
             print(f"  {problem}")

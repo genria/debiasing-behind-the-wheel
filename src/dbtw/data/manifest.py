@@ -23,9 +23,10 @@ class ManifestError(Exception):
 class ManifestRow:
     """One external input.
 
-    `source` is `gdrive:<file id>` for a file on the authors' Drive, or `git:<url>@<commit>` for a repository at a
-    pinned commit. `sha256` is the expected hash of a downloaded file; a repository has none. `tree_sha256` is the
-    expected hash of an archive's contents or a repository's checked-out files (see `tree_sha256`).
+    `source` is `gdrive:<file id>` for a file on the authors' Drive, an `https://` URL for a file published elsewhere,
+    or `git:<url>@<commit>` for a repository at a pinned commit. `sha256` is the expected hash of a downloaded file; a
+    repository has none. `tree_sha256` is the expected hash of an archive's contents or a repository's checked-out
+    files (see `tree_sha256`); a single file that is not an archive has none.
     """
 
     name: str
