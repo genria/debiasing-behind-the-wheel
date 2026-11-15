@@ -1,0 +1,11 @@
+# Environments and tool caches
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# External data never enters git; DATA_DIR lives outside the repository, and this is a guard
+data/
+
+# Local settings
+.envrc

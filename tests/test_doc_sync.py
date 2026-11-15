@@ -1,0 +1,50 @@
+"""Keep the README in step with the code it describes.
+
+Each check is an inventory test: it loops over every member and fails with the list of all misses.
+"""
+
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+README = ROOT / "README.md"
+MAKEFILE = ROOT / "Makefile"
+PUBLIC_DOCS = sorted(path for path in [README, ROOT / "CONTRIBUTING.md", ROOT / "DEVIATIONS.md"] if path.exists())
+
+
+def makefile_targets() -> set[str]:
+    """Return the Makefile's documented targets: those preceded by a `# description` line."""
+    lines = MAKEFILE.read_text().splitlines()
+    targets: set[str] = set()
+    for previous, line in zip(lines, lines[1:], strict=False):
+        match = re.match(r"^([a-z][a-z-]*):", line)
+        if match and previous.startswith("# "):
+            targets.add(match.group(1))
+    return targets
+
+
+def readme_targets() -> set[str]:
+    """Return every target the README names as `make <target>`."""
+    return set(re.findall(r"\bmake ([a-z][a-z-]*)\b", README.read_text()))
+
+
+def test_every_make_target_is_in_the_readme() -> None:
+    """Every documented Makefile target is named in the README."""
+    missing = sorted(makefile_targets() - readme_targets())
+    assert not missing, f"Makefile targets missing from README.md: {missing}"
+
+
+def test_every_make_target_in_the_readme_exists() -> None:
+    """Every `make <target>` the README names is a documented Makefile target."""
+    unknown = sorted(readme_targets() - makefile_targets())
+    assert not unknown, f"README.md names make targets the Makefile does not have: {unknown}"
+
+
+def test_every_relative_link_resolves() -> None:
+    """Every relative link in the public documents points to an existing file."""
+    broken: list[str] = []
+    for doc in PUBLIC_DOCS:
+        for target in re.findall(r"\]\(([^)#\s]+)(?:#[^)]*)?\)", doc.read_text()):
+            if "://" not in target and not (doc.parent / target).exists():
+                broken.append(f"{doc.name}: {target}")
+    assert not broken, f"Broken relative links: {broken}"
