@@ -3,7 +3,7 @@
 import random
 
 from dbtw.evaluation.sensitivity import ADULT_PROPORTIONS, SensitivityRow, subsample_rows
-from dbtw.parity.layer1 import PAPER_ERRORS, compare_sensitivity, within
+from dbtw.parity.layer1 import PAPER_ERRORS, compare_sensitivity, failures, within
 from dbtw.parity.paper import PaperCell, read_paper_tables
 
 
@@ -46,3 +46,36 @@ def test_every_listed_paper_error_is_a_printed_cell() -> None:
     printed = {(c.table, c.attribute, c.scenario, c.detector, c.metric) for c in read_paper_tables()}
     unknown = sorted(set(PAPER_ERRORS) - printed)
     assert not unknown, f"Paper errors that are not printed cells: {unknown}"
+
+
+def line(cell: tuple[str, str, str, str, str], paper: str, ours: str, significance: str = "1") -> dict[str, str]:
+    """A comparison line as layer 1 writes it."""
+    table, attribute, scenario, detector, metric = cell
+    return {
+        "table": table,
+        "attribute": attribute,
+        "scenario": scenario,
+        "detector": detector,
+        "metric": metric,
+        "paper_percent": paper,
+        "ours_percent": ours,
+        "value_matches": str(int(paper == ours)),
+        "significance_matches": significance,
+    }
+
+
+def test_failures_require_listed_paper_errors_to_equal_the_predicted_value() -> None:
+    """A listed paper error passes only with the value its evidence predicts; a match with the paper fails."""
+    cell = ("8", "skin", "day", "average", "mr_privileged")
+    predicted = PAPER_ERRORS[cell][0]
+    assert failures([line(cell, "27.31", predicted)]) == []
+    assert failures([line(cell, "27.31", "27.31")]) != []
+    assert failures([line(cell, "27.31", "27.20")]) != []
+
+
+def test_failures_report_value_and_significance_differences() -> None:
+    """Any other cell fails on a value or a significance difference."""
+    cell = ("7", "age", "all", "yolox", "eod")
+    assert failures([line(cell, "-29.83", "-29.83")]) == []
+    assert len(failures([line(cell, "-29.83", "-29.84")])) == 1
+    assert len(failures([line(cell, "-29.83", "-29.83", significance="0")])) == 1

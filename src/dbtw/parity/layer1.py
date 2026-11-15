@@ -14,8 +14,8 @@ Steps:
 3. Write `layer1_evaluation.csv` (one line per cell) and `layer1_runs.csv` (whether the ten released runs give the
    same counts) to the output folder, and print a summary per table.
 
-Exits with status 1 if any cell differs, apart from the cells listed in `PAPER_ERRORS` with their evidence, which
-must differ. Every output is aggregate: counts, rates and p-values per group.
+Exits with status 1 if any cell differs, apart from the cells listed in `PAPER_ERRORS` with their evidence, where
+ours must equal the value the evidence predicts. Every output is aggregate: counts, rates and p-values per group.
 """
 
 import argparse
@@ -37,15 +37,16 @@ logger = logging.getLogger(__name__)
 
 LAYER1_TABLES = ("7", "8", "9", "10", "11")
 
-# Printed cells that are wrong in the paper, with the evidence. A cell listed here still has to differ from ours for
-# the stated reason; it is reported as a paper error, never as a match.
-PAPER_ERRORS: dict[tuple[str, str, str, str, str], str] = {
-    cell: (
-        "The authors' RQ2-partitioned.xlsx, sheet Day-Night-skin, types the Average row's light-skin total as 2319"
-        " (cell E11) while every detector row has 2313; 1 - AVERAGE(F3:F10)/2319 = 27.31 %, /2313 = 27.12 %, which"
-        " is also the mean of the paper's own eight detector MRs"
-    )
-    for cell in (("8", "skin", "day", "average", "mr_privileged"), ("8", "skin", "day", "average", "eod"))
+# Printed cells that are wrong in the paper: the value the evidence predicts for ours, and the evidence. A listed
+# cell passes only when ours equals that predicted value; it is reported as a paper error, never as a match.
+_TABLE8_EVIDENCE = (
+    "The authors' RQ2-partitioned.xlsx, sheet Day-Night-skin, types the Average row's light-skin total as 2319"
+    " (cell E11) while every detector row has 2313; 1 - AVERAGE(F3:F10)/2319 = 27.31 %, /2313 = 27.12 %, which"
+    " is also the mean of the paper's own eight detector MRs"
+)
+PAPER_ERRORS: dict[tuple[str, str, str, str, str], tuple[str, str]] = {
+    ("8", "skin", "day", "average", "mr_privileged"): ("27.12", _TABLE8_EVIDENCE),
+    ("8", "skin", "day", "average", "eod"): ("-0.04", _TABLE8_EVIDENCE),
 }
 
 
@@ -73,8 +74,8 @@ def compare(cells: list[PaperCell], rows: list[TableRow]) -> list[dict[str, str]
             "paper_percent": cell.percent,
             "paper_significant": str(int(cell.shaded)),
             "paper_error": PAPER_ERRORS.get(
-                (cell.table, cell.attribute, cell.scenario, cell.detector, cell.metric), ""
-            ),
+                (cell.table, cell.attribute, cell.scenario, cell.detector, cell.metric), ("", "")
+            )[1],
         }
         if row is None:
             lines.append(
@@ -104,6 +105,28 @@ def compare(cells: list[PaperCell], rows: list[TableRow]) -> list[dict[str, str]
             }
         )
     return lines
+
+
+def failures(lines: list[dict[str, str]]) -> list[str]:
+    """Every comparison line that fails, by name.
+
+    A line fails when its value or its significance mark differs from the paper's, unless the cell is a listed
+    paper error. A listed paper error fails unless ours equals the value its evidence predicts.
+    """
+    problems: list[str] = []
+    for line in lines:
+        key = (line["table"], line["attribute"], line["scenario"], line["detector"], line["metric"])
+        name = "/".join(key)
+        if key in PAPER_ERRORS:
+            if line["ours_percent"] != PAPER_ERRORS[key][0]:
+                problems.append(
+                    f"{name}: ours is {line['ours_percent']}, the paper-error evidence predicts {PAPER_ERRORS[key][0]}"
+                )
+        elif line["value_matches"] != "1":
+            problems.append(f"{name}: paper {line['paper_percent']}, ours {line['ours_percent']}")
+        if line["significance_matches"] != "1":
+            problems.append(f"{name}: significance differs")
+    return problems
 
 
 def scenario_name(proportion: float) -> str:
@@ -173,6 +196,7 @@ def compare_sensitivity(cells: list[PaperCell], rows: list[SensitivityRow]) -> l
 
 
 PAPER_CONTRAST_COUNTS = {1: 1163, 2: 3933, 3: 837}  # paper Table 5, levels 1-3
+PAPER_CONTRAST_RANGE = (11.42, 89.45)  # paper §3.3.3: the RMS contrast range the three levels divide
 AUTHORS_CONTRAST_VALUES = Path("evaluation/scripts/scenario_split/contrast-level.txt")  # in the authors' repository
 
 
@@ -212,7 +236,11 @@ def check_contrast(labels_root: Path, images_root: Path, authors_values: Path) -
         line.rsplit(": ", 1)[0].removesuffix(".png"): float(line.rsplit(": ", 1)[1])
         for line in authors_values.read_text().splitlines()
     }
-    paths = {path.stem: path for path in images_root.glob("*/*.png")}
+    paths: dict[str, Path] = {}
+    for path in sorted(images_root.glob("*/*.png")):
+        if path.stem in paths:
+            raise ValueError(f"Image {path.name} appears in two dataset folders under {images_root}")
+        paths[path.stem] = path
     missing = sorted(theirs.keys() - paths.keys())
     if missing:
         raise ValueError(f"{len(missing)} images in the authors' contrast list are not under {images_root}")
@@ -252,7 +280,16 @@ def check_contrast(labels_root: Path, images_root: Path, authors_values: Path) -
         {"check": name, "expected": expected, "ours": got, "matches": str(int(expected == got))}
         for name, expected, got in checks
     ]
-    lines.append({"check": "bin edges", "expected": "", "ours": " ".join(f"{e:.4f}" for e in edges), "matches": "1"})
+    paper_edges = " ".join(f"{e:.4f}" for e in level_edges([PAPER_CONTRAST_RANGE[0], PAPER_CONTRAST_RANGE[1]]))
+    ours_edges = " ".join(f"{e:.4f}" for e in edges)
+    lines.append(
+        {
+            "check": "bin edges",
+            "expected": paper_edges,
+            "ours": ours_edges,
+            "matches": str(int(paper_edges == ours_edges)),
+        }
+    )
     return lines
 
 
@@ -328,23 +365,21 @@ def main(argv: list[str]) -> int:
     write_csv(out_dir / "layer1_runs.csv", run_spread(rows))
     write_csv(out_dir / "layer1_contrast.csv", contrast)
 
-    failed = 0
     for table in LAYER1_TABLES:
         mine = [line for line in lines if line["table"] == table]
         values = sum(line["value_matches"] == "1" for line in mine)
         shading = sum(line["significance_matches"] == "1" for line in mine)
-        errors = [line for line in mine if line["paper_error"]]
+        errors = sum(bool(line["paper_error"]) for line in mine)
         print(
             f"Table {table}: {values}/{len(mine)} values and {shading}/{len(mine)} significance marks match;"
-            f" {len(errors)} printed values are paper errors"
+            f" {errors} printed values are paper errors"
         )
-        # A documented paper error must still differ: if it matched, the listed evidence would be wrong.
-        failed += sum(line["value_matches"] == "1" for line in errors)
-        failed += (values + len(errors) < len(mine)) + (shading < len(mine))
     contrast_ok = sum(line["matches"] == "1" for line in contrast)
     print(f"Contrast partition: {contrast_ok}/{len(contrast)} checks match")
-    failed += contrast_ok < len(contrast)
-    return 1 if failed else 0
+    problems = failures(lines) + [f"contrast: {line['check']}" for line in contrast if line["matches"] != "1"]
+    for problem in problems:
+        print(f"  differs: {problem}")
+    return 1 if problems else 0
 
 
 if __name__ == "__main__":

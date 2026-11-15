@@ -152,7 +152,8 @@ Current outcome, from the committed tables:
 - Table 8 matches except two cells that the paper prints wrongly: the "Average" light-skin miss rate in daytime
   and its EOD. The authors' workbook types that row's total as 2319 where every detector row has 2313; with 2313,
   the miss rate is ours and equals the mean of the paper's own eight detector rows. The evidence is in
-  `PAPER_ERRORS` in `src/dbtw/parity/layer1.py`, and those two cells are required to differ.
+  `PAPER_ERRORS` in `src/dbtw/parity/layer1.py`, and those two cells pass only when ours equals the corrected
+  value the evidence predicts.
 - Table 11 resamples the adults, and the paper gives no seed ([DEVIATIONS.md](DEVIATIONS.md), D2). The child
   miss rates match exactly. 90 of the 96 cells match. At 20 % adults, the paper's adult miss rates for CSP, MGAN
   and PRNet, and their EODs, lie below the range of 1,000 random draws, so `make parity` fails on those six

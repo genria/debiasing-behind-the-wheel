@@ -11,6 +11,8 @@ from dbtw.evaluation.contrast import CONTRAST_LEVELS
 from dbtw.evaluation.matching import IOU_THRESHOLD, SCORE_THRESHOLD
 from dbtw.evaluation.metrics import SIGNIFICANCE_LEVEL
 from dbtw.evaluation.sensitivity import DRAWS
+from dbtw.evaluation.tables import RUNS
+from dbtw.parity.layer1 import PAPER_CONTRAST_COUNTS
 
 ROOT = Path(__file__).resolve().parent.parent
 README = ROOT / "README.md"
@@ -95,8 +97,13 @@ STATED_LIMITS: list[tuple[str, float]] = [
     (r"p < (\d+(?:\.\d+)?)", SIGNIFICANCE_LEVEL),
     (r"the (three) levels", CONTRAST_LEVELS),
     (r"range of ([\d,]+) random draws", DRAWS),
+    (r"adults ([\d,]+) times per proportion", DRAWS),
+    (r"\((ten) stored runs per detector\)", RUNS),
+    (r"three levels hold ([\d,]+),", PAPER_CONTRAST_COUNTS[1]),
+    (r"three levels hold [\d,]+, ([\d,]+) and", PAPER_CONTRAST_COUNTS[2]),
+    (r"three levels hold [\d,]+, [\d,]+ and ([\d,]+) images", PAPER_CONTRAST_COUNTS[3]),
 ]
-WORDS = {"three": 3.0}
+WORDS = {"three": 3.0, "ten": 10.0}
 
 
 def test_stated_limits_match_their_constants() -> None:
