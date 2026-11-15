@@ -18,8 +18,8 @@ RUN apt-get update \
 
 COPY --from=uv /uv /uvx /usr/local/bin/
 
-# Python and the locked dependencies live in /opt, outside the mounted directories, and uv keeps no cache: nothing
-# is installed or cached on the host.
+# Python and the locked dependencies (the app's, the development tools' and the conversion scripts') live in /opt,
+# outside the mounted directories, and uv keeps no cache: nothing is installed or cached on the host.
 ENV UV_PYTHON_INSTALL_DIR=/opt/python \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
     UV_LINK_MODE=copy \
@@ -34,7 +34,7 @@ ENV PROJECT_DIR=/workspace/dbtw \
 WORKDIR /opt/build
 COPY .python-version pyproject.toml uv.lock ./
 RUN uv python install \
-    && uv sync --frozen --group dev --no-install-project
+    && uv sync --frozen --group dev --group scripts --no-install-project
 
 ENV PATH=/opt/venv/bin:$PATH
 

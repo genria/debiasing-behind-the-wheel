@@ -1,14 +1,14 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help in-container deps lint typecheck test check format clean image container shell data parity
+.PHONY: help in-container deps lint typecheck test check format clean image container shell data convert detect parity
 
 ## Stop unless running inside the work container, so nothing is installed or cached on the host
 in-container:
 	@test -f /run/.containerenv || { echo "Run this inside the work container: make shell" >&2; exit 1; }
 
-# Resync the environment with uv.lock: the app and the development tools
+# Resync the environment with uv.lock: the app, the development tools and the conversion scripts' dependencies
 deps: in-container
-	uv sync --locked --group dev
+	uv sync --locked --group dev --group scripts
 
 # Lint: ruff rules, formatting and trailing whitespace (changes nothing)
 lint: in-container
@@ -36,7 +36,15 @@ format: in-container
 data: in-container
 	uv run python -m dbtw.data.fetch
 
-# Run the parity layers on the verified data and write their tables to results/parity/
+# Convert each detector's original checkpoint to a state dict in DATA_DIR/converted/
+convert: in-container
+	@for script in scripts/convert_*.py; do uv run python $$script || exit 1; done
+
+# Run the ported detectors on the test images and write their detections to DATA_DIR/detections/
+detect: in-container
+	uv run python -m dbtw.detection
+
+# Run parity layers 1 and 2 on the verified data and our detections; write their tables to results/parity/
 parity: in-container
 	uv run pytest -m parity
 

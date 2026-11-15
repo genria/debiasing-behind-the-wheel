@@ -7,12 +7,14 @@ import re
 from pathlib import Path
 
 from dbtw.data.manifest import read_manifest
+from dbtw.detection import DETECTION_FILE_THRESHOLD
 from dbtw.evaluation.contrast import CONTRAST_LEVELS
 from dbtw.evaluation.matching import IOU_THRESHOLD, SCORE_THRESHOLD
 from dbtw.evaluation.metrics import SIGNIFICANCE_LEVEL
 from dbtw.evaluation.sensitivity import DRAWS
 from dbtw.evaluation.tables import RUNS
 from dbtw.parity.layer1 import PAPER_CONTRAST_COUNTS
+from dbtw.parity.layer2 import BOX_IOU_TOLERANCE, MAX_DISAGREEING_SHARE, PAIR_IOU, SCORE_TOLERANCE
 
 ROOT = Path(__file__).resolve().parent.parent
 README = ROOT / "README.md"
@@ -102,6 +104,11 @@ STATED_LIMITS: list[tuple[str, float]] = [
     (r"three levels hold ([\d,]+),", PAPER_CONTRAST_COUNTS[1]),
     (r"three levels hold [\d,]+, ([\d,]+) and", PAPER_CONTRAST_COUNTS[2]),
     (r"three levels hold [\d,]+, [\d,]+ and ([\d,]+) images", PAPER_CONTRAST_COUNTS[3]),
+    (r"when that\s+IoU is at least (\d+(?:\.\d+)?)", PAIR_IOU),
+    (r"boxes' IoU is at least (\d+(?:\.\d+)?)", BOX_IOU_TOLERANCE),
+    (r"confidences differ by at most (\d+(?:\.\d+)?)", SCORE_TOLERANCE),
+    (r"passes when at most (\d+(?:\.\d+)?) %", MAX_DISAGREEING_SHARE * 100),
+    (r"detections with a confidence above (\d+(?:\.\d+)?)", DETECTION_FILE_THRESHOLD),
 ]
 WORDS = {"three": 3.0, "ten": 10.0}
 

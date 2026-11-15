@@ -48,8 +48,9 @@ make container   # create and start the container "dbtw"
 make shell       # open a shell in it
 ```
 
-`make image` installs Python, the locked dependencies (`uv.lock`) and the development tools into `/opt` in the
-image, and keeps no package cache. The `Dockerfile` pins the base image and uv by digest.
+`make image` installs Python, the locked dependencies (`uv.lock`), the development tools and the conversion scripts'
+dependencies into `/opt` in the image, and keeps no package cache. The `Dockerfile` pins the base image and uv by
+digest.
 
 `make container` starts a long-running container with the GPU (`--device nvidia.com/gpu=all`) and two mounts:
 
@@ -130,16 +131,55 @@ git.
 Every step runs inside the container, one `make` target at a time.
 
 1. `make data` fetches and verifies the inputs (see "Data").
-2. `make parity` runs the parity checks against the paper and writes their tables to `results/parity/`.
+2. `make convert` converts each detector's original checkpoint to a state dict for its port.
+3. `make detect` runs the eight ported detectors on the test images and writes their detections.
+4. `make parity` runs the parity checks against the paper and the authors' detections, and writes their tables to
+   `results/parity/`.
+
+### The detectors
+
+The paper's eight detectors run as plain PyTorch modules, one per detector in `src/dbtw/detectors/`, with the original
+weights ([DEVIATIONS.md](DEVIATIONS.md), D1). The original frameworks are not installed:
+
+| Detector | Original framework | Port |
+|---|---|---|
+| YOLOX-X | MMDetection | `yolox.py` |
+| RetinaNet, ResNeXt-101 FPN | MMDetection | `retinanet.py` |
+| Faster R-CNN, ResNeXt-101 FPN | MMDetection | `faster_rcnn.py` |
+| Cascade R-CNN, ResNeXt-101 FPN | MMDetection | `cascade_rcnn.py` |
+| ALFNet, ResNet-50, 2 steps | Keras | `alfnet.py` |
+| CSP, ResNet-50 | Pedestron | `csp.py` |
+| MGAN, VGG-16 | Pedestron | `mgan.py` |
+| PRNet, ResNet-50 | Keras | `prnet.py` |
+
+Each module's docstring gives the architecture, the test settings it follows and where they come from, and every
+operator it replaces. Modules and layers keep the original names, so the checkpoints load without renaming.
+
+`make convert` runs `scripts/convert_<detector>.py` for each detector. Each reads its checkpoint from `DATA_DIR` (an
+MMDetection or Pedestron PyTorch file with `torch.load(..., weights_only=True)`, or a Keras HDF5 weight file with
+h5py) and writes `DATA_DIR/converted/<detector>.pt`.
+
+`make detect` (`python -m dbtw.detection`) loads each converted state dict strictly, runs the detector on every test
+image and writes the person detections with a confidence above 0.5 to `DATA_DIR/detections/<detector>/<dataset>/`,
+one file per image that has any, in the authors' format: `confidence x1 y1 x2 y2`, with integer coordinates for the
+MMDetection and Pedestron detectors and floats for ALFNet and PRNet, as in their files. Inference is deterministic. It
+takes hours; `--detector NAME` runs one detector, and several can run at once as separate processes.
 
 ### Parity with the paper
 
-`make parity` scores the authors' released detections (ten stored runs per detector) with this repository's
-evaluation code and compares the result with every printed cell of the paper's Tables 7–11. The protocol is the
+`make parity` runs two layers. Layer 1 scores the authors' released detections (ten stored runs per detector) with
+this repository's evaluation code and compares the result with every printed cell of the paper's Tables 7–11. The protocol is the
 authors' `evaluation.py`: each labelled pedestrian is matched to the detection with the highest IoU in its image,
 and counts as detected when that IoU > 0.5 and that detection's confidence ≥ 0.5. A difference between groups is
 significant at p < 0.05 (two-sided two-proportion z-test). Tables 7–10 must match to the printed two decimals,
 including which cells are shaded as significant.
+
+Layer 2 compares each port's detections (`make detect`) with the authors' first released run, image by image. In each
+image, the authors' detections, best first, are paired with the unpaired detection of ours of highest IoU, when that
+IoU is at least 0.5. A pair agrees when its boxes' IoU is at least 0.9 and its confidences differ by at most 0.01. A
+detector passes when at most 0.5 % of all its detections, ours and the authors', are not in an agreeing pair: detections
+whose confidence lies near the 0.5 cut-off can be kept on one side only. These tolerances were fixed on the first
+port, RetinaNet, before the others were judged.
 
 It writes:
 
@@ -148,6 +188,7 @@ It writes:
 | `results/parity/layer1_evaluation.csv` | One line per printed cell: the paper's value and shading, ours, and whether they match |
 | `results/parity/layer1_runs.csv` | For each detector and table, whether the ten released runs give the same counts, and the range of each group's miss rate over them |
 | `results/parity/layer1_contrast.csv` | The contrast partition: our RMS contrast of each image against the authors' published values, our levels against their partition, and the paper's Table 5 counts |
+| `results/parity/layer2_ports.csv` | For each detector and dataset, and over all four: the detections on each side, the pairs, the agreeing pairs, the share that disagrees, the lowest pair IoU and the largest confidence difference, and whether the detector passes |
 
 Current outcome, from the committed tables:
 

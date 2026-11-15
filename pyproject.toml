@@ -17,6 +17,9 @@ dev = [
     "pytest>=8",
     "ruff>=0.8",
 ]
+scripts = [
+    "h5py>=3",
+]
 
 [build-system]
 requires = ["uv_build>=0.13,<0.14"]
