@@ -79,4 +79,4 @@ make check   # lint, strict type check, tests
 
 `make lint`, `make typecheck` and `make test` run the three parts of `make check`, `make format` applies ruff's
 fixes and formatting, `make deps` resyncs the environment with `uv.lock`, and `make clean` removes tool caches.
-These targets refuse to run on the host. `make help` lists every target.
+These targets refuse to run on the host. `make help` lists every target, and runs anywhere.

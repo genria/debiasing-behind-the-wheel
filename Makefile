@@ -6,15 +6,15 @@
 in-container:
 	@test -f /run/.containerenv || { echo "Run this inside the work container: make shell" >&2; exit 1; }
 
-# Install the app with dev and script dependencies
+# Resync the environment with uv.lock: the app and the development tools
 deps: in-container
-	uv sync --group dev
+	uv sync --locked --group dev
 
 # Lint: ruff rules, formatting and trailing whitespace (changes nothing)
 lint: in-container
 	uv run ruff check .
 	uv run ruff format --check .
-	@! git grep -nIE '[[:space:]]+$$' -- . ':(exclude)uv.lock' || { echo "trailing whitespace (above)"; exit 1; }
+	@! git grep --untracked -nIE '[[:space:]]+$$' -- . ':(exclude)uv.lock' || { echo "trailing whitespace (above)"; exit 1; }
 
 # Type-check with pyright (strict)
 typecheck: in-container
@@ -54,9 +54,9 @@ shell:
 	podman exec -it $(CONTAINER) bash
 
 # Remove tool caches
-clean:
+clean: in-container
 	rm -rf .pytest_cache .ruff_cache
-	find . -path ./.venv -prune -o -name __pycache__ -type d -exec rm -rf {} +
+	find . -name __pycache__ -type d -exec rm -rf {} +
 
 # Show this help
 help:

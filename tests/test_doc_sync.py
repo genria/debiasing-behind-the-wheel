@@ -48,3 +48,18 @@ def test_every_relative_link_resolves() -> None:
             if "://" not in target and not (doc.parent / target).exists():
                 broken.append(f"{doc.name}: {target}")
     assert not broken, f"Broken relative links: {broken}"
+
+
+# Words that describe the project's future. The public documents describe only what exists.
+FUTURE_TENSE = re.compile(r"\b(will|later|soon|planned|upcoming|not yet|to be added|TODO)\b", re.IGNORECASE)
+
+
+def test_public_documents_have_no_future_tense() -> None:
+    """No public document describes something the project has not built yet."""
+    hits: list[str] = []
+    for doc in PUBLIC_DOCS:
+        for number, line in enumerate(doc.read_text().splitlines(), start=1):
+            match = FUTURE_TENSE.search(line)
+            if match:
+                hits.append(f"{doc.name}:{number}: {match.group(0)!r}")
+    assert not hits, f"Future-tense phrases in the public documents: {hits}"

@@ -9,7 +9,7 @@ FROM ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b98
 
 FROM docker.io/library/ubuntu:26.04@sha256:6a06111c3b0a8600feadb270aec771dc239bf407b25625f93f44ab00e11f4d3c
 
-# git: make data clones the authors' repository, and each run records the commit it ran from.
+# git: make lint searches the tracked files.
 # make: every step is a make target.
 # libatomic1: the Node.js that pyright downloads needs it.
 RUN apt-get update \
