@@ -1,30 +1,34 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help deps lint typecheck test check format clean image container shell
+.PHONY: help in-container deps lint typecheck test check format clean image container shell
+
+## Stop unless running inside the work container, so nothing is installed or cached on the host
+in-container:
+	@test -f /run/.containerenv || { echo "Run this inside the work container: make shell" >&2; exit 1; }
 
 # Install the app with dev and script dependencies
-deps:
+deps: in-container
 	uv sync --group dev
 
 # Lint: ruff rules, formatting and trailing whitespace (changes nothing)
-lint:
+lint: in-container
 	uv run ruff check .
 	uv run ruff format --check .
 	@! git grep -nIE '[[:space:]]+$$' -- . ':(exclude)uv.lock' || { echo "trailing whitespace (above)"; exit 1; }
 
 # Type-check with pyright (strict)
-typecheck:
+typecheck: in-container
 	uv run pyright
 
 # Run the test suite
-test:
+test: in-container
 	uv run pytest
 
 # Run lint, typecheck and test (run before committing)
 check: lint typecheck test
 
 # Fix lint and formatting issues in place
-format:
+format: in-container
 	uv run ruff check --fix .
 	uv run ruff format .
 
@@ -35,16 +39,14 @@ CONTAINER ?= dbtw
 image:
 	podman build -t $(IMAGE) -f Dockerfile .
 
-# Create and start the work container: the repository at /workspace, DATA_DIR and DATA_ARCHIVE_DIR mounted
+# Create and start the work container: this repository at /workspace/dbtw, HOST_DATA_DIR at /workspace/data
 container:
-	@test -n "$(DATA_DIR)" || { echo "DATA_DIR is not set" >&2; exit 1; }
-	@test -n "$(DATA_ARCHIVE_DIR)" || { echo "DATA_ARCHIVE_DIR is not set" >&2; exit 1; }
-	mkdir -p "$(DATA_DIR)" "$(DATA_ARCHIVE_DIR)"
+	@test -n "$(HOST_DATA_DIR)" || { echo "HOST_DATA_DIR is not set" >&2; exit 1; }
+	mkdir -p "$(HOST_DATA_DIR)"
 	podman run -d --name $(CONTAINER) --hostname $(CONTAINER) \
 		--device nvidia.com/gpu=all --shm-size=8g \
-		-v "$(CURDIR):/workspace" \
-		-v "$(DATA_DIR):/data" -e DATA_DIR=/data \
-		-v "$(DATA_ARCHIVE_DIR):/data-archive" -e DATA_ARCHIVE_DIR=/data-archive \
+		-v "$(CURDIR):/workspace/dbtw" \
+		-v "$(HOST_DATA_DIR):/workspace/data" \
 		$(IMAGE) sleep infinity
 
 # Open a shell in the work container

@@ -11,24 +11,36 @@ FROM docker.io/library/ubuntu:26.04@sha256:6a06111c3b0a8600feadb270aec771dc239bf
 
 # git: make data clones the authors' repository, and each run records the commit it ran from.
 # make: every step is a make target.
+# libatomic1: the Node.js that pyright downloads needs it.
 RUN apt-get update \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates git make \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates git make libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=uv /uv /uvx /usr/local/bin/
 
-# Python and the locked dependencies live outside /workspace, so mounting the repository does not hide them.
+# Python and the locked dependencies live in /opt, outside the mounted directories, and uv keeps no cache: nothing
+# is installed or cached on the host.
 ENV UV_PYTHON_INSTALL_DIR=/opt/python \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
     UV_LINK_MODE=copy \
     UV_COMPILE_BYTECODE=1 \
-    UV_NO_CACHE=1
+    UV_NO_CACHE=1 \
+    PYRIGHT_PYTHON_CACHE_DIR=/opt/pyright
 
-WORKDIR /workspace
+# The project and the data, as make container mounts them
+ENV PROJECT_DIR=/workspace/dbtw \
+    DATA_DIR=/workspace/data
+
+WORKDIR /opt/build
 COPY .python-version pyproject.toml uv.lock ./
 RUN uv python install \
     && uv sync --frozen --group dev --no-install-project
 
 ENV PATH=/opt/venv/bin:$PATH
+
+# pyright downloads Node.js on its first run; do that now, into the image
+RUN pyright --version
+
+WORKDIR /workspace/dbtw
 
 CMD ["bash"]
