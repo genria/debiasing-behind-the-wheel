@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help in-container deps lint typecheck test check format clean image container shell data convert detect evaluate parity
+.PHONY: help in-container deps lint typecheck test check format clean image container shell data convert detect evaluate parity report
 
 ## Stop unless running inside the work container, so nothing is installed or cached on the host
 in-container:
@@ -51,6 +51,10 @@ evaluate: in-container
 # Run parity layers 1-3 on the verified data and our detections; write their tables to results/parity/
 parity: in-container
 	uv run pytest -m parity
+
+# Draw the figures from the committed tables into results/figures/
+report: in-container
+	uv run python -m dbtw.report
 
 IMAGE ?= dbtw
 CONTAINER ?= dbtw

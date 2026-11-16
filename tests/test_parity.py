@@ -7,10 +7,11 @@ from dbtw.parity import layer1, layer2, layer3
 
 @pytest.mark.parity
 def test_layer1_reproduces_the_papers_tables_from_the_released_detections() -> None:
-    """Layer 1: our protocol code on the authors' released detections reproduces Tables 7-11 and Table 5's partition.
+    """Layer 1: on the authors' released detections, our code reproduces Tables 7-11, Table 5 and Figs. 2-4.
 
-    Writes `results/parity/layer1_*.csv`. Cells the paper prints wrongly are listed with evidence in
-    `layer1.PAPER_ERRORS` and must differ; every other cell must match.
+    The figures are compared with the authors' files behind them. Writes `results/parity/layer1_*.csv`. Cells the
+    paper prints wrongly are listed with evidence in `layer1.PAPER_ERRORS` and must differ; every other cell and
+    figure check must match.
     """
     assert layer1.main([]) == 0, "Layer 1 differs from the paper; see results/parity/layer1_evaluation.csv"
 
@@ -27,10 +28,10 @@ def test_layer2_ports_reproduce_the_released_detections() -> None:
 
 @pytest.mark.parity
 def test_layer3_our_detections_reproduce_the_papers_tables() -> None:
-    """Layer 3: our detections, scored by our evaluation, give the paper's Tables 7-11 within the allowance.
+    """Layer 3: our detections, scored by our evaluation, give Tables 7-11 and Figs. 2-4 within the allowance.
 
-    Reads the tables layers 1 and 2 wrote, so it runs after them. Writes `results/parity/layer3_end_to_end.csv`. A
-    cell fails when ours differs from the paper by more than `layer3.MAX_PEDESTRIAN_DIFFERENCE` pedestrians of its
-    group.
+    Reads the tables layers 1 and 2 wrote, so it runs after them. Writes `results/parity/layer3_end_to_end.csv` and
+    `layer3_figures.csv`. A cell fails when ours differs from the paper (or, for Figs. 2-3, from the authors'
+    workbook) by more than `layer3.MAX_PEDESTRIAN_DIFFERENCE` pedestrians of its group.
     """
     assert layer3.main([]) == 0, "Our tables differ from the paper; see results/parity/layer3_end_to_end.csv"

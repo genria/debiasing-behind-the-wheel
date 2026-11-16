@@ -56,11 +56,12 @@ def run(tmp_path: Path, roots: tuple[Path, Path], out: str) -> int:
 def test_evaluate_writes_every_table_and_records_its_run(
     tmp_path: Path, roots: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Tables 7-11 and the one-to-one table are written, with the pooled counts; the run is recorded."""
+    """Tables 7-11, the one-to-one table and Figs. 2-4 are written, with the pooled counts; the run is recorded."""
     monkeypatch.setenv("DBTW_IMAGE_ID", "sha256-of-the-test-image")
     assert run(tmp_path, roots, "tables") == 0
     names = sorted(path.name for path in (tmp_path / "tables").iterdir())
-    assert names == ["one_to_one.csv", "table10.csv", "table11.csv", "table7.csv", "table8.csv", "table9.csv"]
+    figures = ["figure2.csv", "figure3.csv", "figure4.csv"]
+    assert names == [*figures, "one_to_one.csv", "table10.csv", "table11.csv", "table7.csv", "table8.csv", "table9.csv"]
     with (tmp_path / "tables" / "table7.csv").open() as f:
         rows = {(r["attribute"], r["detector"]): r for r in csv.DictReader(f)}
     yolox, csp = rows[("age", "yolox")], rows[("age", "csp")]
@@ -68,6 +69,36 @@ def test_evaluate_writes_every_table_and_records_its_run(
     assert (csp["detected_privileged"], csp["mr_privileged"], csp["mr_unprivileged"]) == ("16", "20.00", "100.00")
     assert rows[("skin", "csp")]["total_privileged"] == "5"  # skin is labelled on BDD100K only
     assert "make evaluate" in (tmp_path / "run_manifest.json").read_text()
+
+
+def test_evaluate_writes_the_figures_tables(
+    tmp_path: Path, roots: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Fig. 3 per dataset without an Average row, Fig. 4 as binned box counts, and no figure in one_to_one.csv.
+
+    Every box is 10 x 30 px, in the first bin. Over four datasets: 20 adults and 4 children; the 16 adults every
+    detector finds; the 4 children no detector finds (YOLOX finds each fifth adult, the others do not).
+    """
+    monkeypatch.setenv("DBTW_IMAGE_ID", "sha256-of-the-test-image")
+    assert run(tmp_path, roots, "tables") == 0
+    with (tmp_path / "tables" / "figure3.csv").open() as f:
+        figure3 = list(csv.DictReader(f))
+    assert len(figure3) == len(DATASETS) * len(DETECTORS)
+    by_key = {(r["scenario"], r["detector"]): r for r in figure3}
+    assert (by_key[("bdd100k", "csp")]["detected_privileged"], by_key[("bdd100k", "csp")]["total_privileged"]) == (
+        "4",
+        "5",
+    )
+    with (tmp_path / "tables" / "figure4.csv").open() as f:
+        figure4 = [(r["group"], r["width_from"], r["height_from"], r["pedestrians"]) for r in csv.DictReader(f)]
+    assert figure4 == [
+        ("adult", "0", "0", "20"),
+        ("child", "0", "0", "4"),
+        ("detected", "0", "0", "16"),
+        ("undetected", "0", "0", "4"),
+    ]
+    with (tmp_path / "tables" / "one_to_one.csv").open() as f:
+        assert {r["table"] for r in csv.DictReader(f)} == {"7", "8", "9", "10"}
 
 
 def test_two_runs_write_identical_tables(

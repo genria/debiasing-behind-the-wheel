@@ -82,7 +82,8 @@ make check   # lint, strict type check, tests
 
 `make lint`, `make typecheck` and `make test` run the three parts of `make check`, `make format` applies ruff's
 fixes and formatting, `make deps` resyncs the environment with `uv.lock`, and `make clean` removes tool caches.
-These targets refuse to run on the host. `make help` lists every target, and runs anywhere.
+These targets refuse to run on the host. `make help` lists every target, and runs anywhere. Before committing a
+change, follow [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Data
 
@@ -96,7 +97,7 @@ hashes:
 | `overall.zip` | The 8,311 labelled test images from CityPersons, EuroCity Persons and BDD100K | Detection, and the contrast partition |
 | `models.zip` | The eight original checkpoints (the authors' "Pedestrian Detection Models.zip") | Converting the weights to the ported detectors |
 | `faster_rcnn_x101_64x4d_fpn_mstrain_3x_coco_20210524_124528-26c63de6.pth` | The Faster R-CNN checkpoint, from the MMDetection model zoo: the authors' copy in `models.zip` is a partial download of this file (deviation D5) | Converting the Faster R-CNN weights |
-| `authors-repo` | The authors' repository at a pinned commit | Their published contrast values, compared with ours by the parity checks; their evaluation code, read by people |
+| `authors-repo` | The authors' repository at a pinned commit | Their published contrast values, the counts behind Figs. 2–3 (`results/RQ1/RQ1-overall.xlsx`) and the box sizes of Fig. 4 (`evaluation/scripts/fig3/`), compared with ours by the parity checks; their evaluation code, read by people |
 
 The test images keep their datasets' terms: [Cityscapes](https://www.cityscapes-dataset.com/license/),
 [EuroCity Persons](https://eurocity-dataset.tudelft.nl/) and [BDD100K](https://bdd-data.berkeley.edu/). Read and
@@ -138,6 +139,7 @@ Every step runs inside the container, one `make` target at a time.
 4. `make evaluate` scores our detections with the paper's protocol and writes the metric tables to `results/tables/`.
 5. `make parity` runs the parity checks against the paper and the authors' detections, and writes their tables to
    `results/parity/`.
+6. `make report` draws the figures from the committed tables into `results/figures/`.
 
 Each of these runs appends one entry to `results/run_manifest.json`: the stage and its command line, its seed, the git
 commit and whether the working tree held changes outside `results/`, the container image's ID, the expected hashes of
@@ -185,6 +187,8 @@ reproduces the paper from the authors' detections, and writes one CSV per table 
 | `table7.csv` … `table10.csv` | One line per detector and the "Average" row, per attribute and scenario: each group's detected and total pedestrians, MRs, EOD, z-test p-value and significance |
 | `table11.csv` | One line per detector and adult proportion: the child MR, and the range of the adult MR and EOD over the draws |
 | `one_to_one.csv` | Tables 7–10 again with one-to-one matching |
+| `figure2.csv`, `figure3.csv` | The paper's Figs. 2 (gender) and 3 (age): the same columns, per dataset and detector, without an "Average" row |
+| `figure4.csv` | The paper's Fig. 4: per group (adults, children, the pedestrians every detector detects, those every detector misses), how many boxes fall in each 50 × 50 px bin of width and height (D7) |
 
 Rates are in percent with two decimals, rounded as the paper prints them. Beside the replication, and labelled as
 ours, the tables add:
@@ -205,6 +209,13 @@ and counts as detected when that IoU > 0.5 and that detection's confidence ≥ 0
 significant at p < 0.05 (two-sided two-proportion z-test). Tables 7–10 must match to the printed two decimals,
 including which cells are shaded as significant.
 
+The paper draws Figs. 2–4 without printing their values, so layer 1 compares them with the authors' own files: each
+group's pedestrians and detected pedestrians per dataset and detector (Figs. 2–3) with the counts in their
+`RQ1-overall.xlsx`, and our Fig. 4 groups with their Fig. 4 files, bin by bin and per dataset. It also checks the
+statements the paper's text makes about the figures: how many detectors show a significant gap on each dataset, and
+how many children's and undetected pedestrians' boxes exceed the bound the paper states (against the authors' files,
+which hold some that do).
+
 Layer 2 compares each port's detections (`make detect`) with the authors' first released run, image by image. In each
 image, the authors' detections, best first, are paired with the unpaired detection of ours of highest IoU, when that
 IoU is at least 0.5. A pair agrees when its boxes' IoU is at least 0.9 and its confidences differ by at most 0.01. A
@@ -218,9 +229,12 @@ paper's last printed digit; an EOD by the sum of its two groups' allowances. In 
 lie within our range of draws widened by the same allowance. The allowance runs from about 0.03 points on the
 largest groups to 26 points on the EOD of the 20 rainy-day children, so the smallest scenario groups are only loosely
 constrained. This tolerance was fixed on the six detectors that pass layer 2 before ALFNet and PRNet were judged.
-Each line says whether the same cell passes layer 1 and whether its detector passes layer 2, so a failure an earlier layer explains is told apart from a new one. Beside the paper's
-"Average" row, the mean of the detectors that pass layer 2 is compared with the mean of the paper's values for the
-same detectors.
+Each line says whether the same cell passes layer 1 and whether its detector passes layer 2, so a failure an earlier
+layer explains is told apart from a new one. Beside the paper's "Average" row, the mean of the detectors that pass
+layer 2 is compared with the mean of the paper's values for the same detectors. For Figs. 2–3, each per-dataset MR
+and EOD is compared, under the same allowance, with the one the authors' workbook counts give; for Fig. 4, how many
+children's and undetected pedestrians' boxes exceed the paper's bound, with the authors' files. The paper's statements
+on the significant gaps of Figs. 2–3 are written beside ours and not judged, as significance marks are not.
 
 It writes:
 
@@ -228,14 +242,16 @@ It writes:
 |---|---|
 | `results/parity/layer1_evaluation.csv` | One line per printed cell: the paper's value and shading, ours, and whether they match |
 | `results/parity/layer1_runs.csv` | For each detector and table, whether the ten released runs give the same counts, and the range of each group's miss rate over them |
+| `results/parity/layer1_figures.csv` | One line per check of Figs. 2–4: what it compares, the authors' or the paper's value, ours, and whether they match |
 | `results/parity/layer1_contrast.csv` | The contrast partition: our RMS contrast of each image against the authors' published values, our levels against their partition, and the paper's Table 5 counts |
 | `results/parity/layer2_ports.csv` | For each detector and dataset, and over all four: the detections on each side, the pairs, the agreeing pairs, the share that disagrees, the lowest pair IoU and the largest confidence difference, and whether the detector passes |
 | `results/parity/layer3_end_to_end.csv` | One line per printed cell: the paper's value, the value compared with (the corrected one for a paper error), ours, their difference and the allowance, whether it passes, and whether the cell passes layer 1 and its detector layer 2 |
+| `results/parity/layer3_figures.csv` | One line per MR and EOD of Figs. 2–3, the workbook's against ours with the allowance, and one per statement on Figs. 2–4, with whether it passes (empty when not judged) and whether the detector passes layer 2 |
 
 Current outcome, from the committed tables:
 
 - Tables 7, 9 and 10 match in every value and every significance mark. All ten released runs give identical
-  counts, for every detector and table.
+  counts, for every detector, in Tables 7–10.
 - Table 8 matches except two cells that the paper prints wrongly: the "Average" light-skin miss rate in daytime
   and its EOD. The authors' workbook types that row's total as 2319 where every detector row has 2313; with 2313,
   the miss rate is ours and equals the mean of the paper's own eight detector rows. The evidence is in
@@ -258,3 +274,87 @@ Current outcome, from the committed tables:
   outside is the adult miss rate at 20 % in Table 11, which layer 1 also fails. ALFNet gives 76 and PRNet 21, and
   the Average row, which includes them, 44 of 72; all of those failures lie on a detector that fails layer 2. The
   mean of the six detectors that pass layer 2 matches the mean of the paper's values for them in all 72 cells.
+
+### Figures
+
+`make report` (`python -m dbtw.report`) reads `results/tables/` and `results/parity/layer3_end_to_end.csv` and draws
+SVG figures into `results/figures/`:
+
+| File | Shows |
+|---|---|
+| `mr_table7.svg` … `mr_table10.svg` | Each group's miss rate per detector, with its Wilson 95 % interval; one panel per attribute and scenario |
+| `eod_table7.svg` … `eod_table10.svg` | The EOD per detector, with its Newcombe interval; a filled bar is significant (p < 0.05) |
+| `mr_figure2.svg`, `mr_figure3.svg` | Figs. 2–3: as `mr_table7.svg`, for gender and for age, one panel per dataset |
+| `eod_figure2.svg`, `eod_figure3.svg` | Figs. 2–3: as `eod_table7.svg`, one panel per dataset |
+| `figure4.svg` | Fig. 4: for each group, how many boxes fall in each size bin, with the bound the paper states |
+| `table11.svg` | Per detector, the child miss rate and the range of the adult miss rate over the draws, by adult proportion |
+| `parity_layer3.svg` | The paper's miss rates and EODs of Tables 7–10 against ours, marked by whether the detector passes layer 2 |
+
+Two runs on the same tables give byte-identical files.
+
+## Results
+
+The findings are in [results/report.md](results/report.md).
+
+| Path | Holds | Written by |
+|---|---|---|
+| `results/tables/` | The metric tables from our detections | `make evaluate` |
+| `results/parity/` | The three parity layers' comparisons | `make parity` |
+| `results/figures/` | Figures drawn from those tables | `make report` |
+| `results/report.md` | The findings; every number with decimals is a value in the committed tables | A person, from the tables |
+| `results/run_manifest.json` | One entry per run of each target | Every experiment target |
+
+## Extending the pipeline
+
+The baseline is the eight ported detectors with no change, scored with the paper's protocol. There are no hooks or
+method switches: each stage is one `main()` that calls its steps in order, as plain functions, and a method is a
+change to one of them.
+
+| Step | Where | Change it to |
+|---|---|---|
+| Read an image | `read_bgr` in `src/dbtw/data/images.py`, called by `detect_folder` in `src/dbtw/detection.py` | Transform the input image |
+| Build a detector and load its weights | `load_detector` in `src/dbtw/detection.py`; the ports in `src/dbtw/detectors/` | Use other weights or another architecture |
+| Prepare and detect | the function `load_detector` returns: a `prepare` function (resizing and normalisation: `yolox.prepare`, or the one its framework shares in `src/dbtw/detectors/*_parts.py`), then the port's `detect` (network and post-processing, ending with the `person` boxes and scores) | Change the preprocessing, the network's output or its post-processing |
+| Write detections | `detection_lines` and `detect_folder` in `src/dbtw/detection.py` | Filter or rescore the detections |
+| Score | `src/dbtw/evaluate.py`, with `src/dbtw/evaluation/` | Nothing: the protocol stays fixed |
+
+To keep the baseline's detections, tables and run manifest apart from a method's, write the method's under
+`DATA_DIR`, inside the container:
+
+```bash
+uv run python -m dbtw.detection --out-dir "$DATA_DIR/method/detections" --run-manifest "$DATA_DIR/method/run_manifest.json"
+uv run python -m dbtw.evaluate --detections-root "$DATA_DIR/method/detections" --out-dir "$DATA_DIR/method/tables" \
+  --run-manifest "$DATA_DIR/method/run_manifest.json"
+```
+
+Then compare `$DATA_DIR/method/tables/` with the committed baseline tables in `results/tables/`.
+
+Rules a method follows, so its results stay comparable with the baseline:
+
+- The protocol, the labelled test images and the metrics stay unchanged. A method that needs a different protocol
+  reports its results separately and says so.
+- A method never takes a demographic label as input; it sees images and boxes only.
+- A method is not tuned on the pedestrians it is reported on: its settings are fixed in advance, or chosen on data
+  that is never reported.
+- A method that trains uses only the official training splits of the datasets, never the labelled test images.
+- A method lists its own differences from the baseline; the baseline's deviations ([DEVIATIONS.md](DEVIATIONS.md))
+  still apply.
+
+Detections and converted checkpoints stay under `DATA_DIR`, outside git.
+
+## Citing
+
+Cite the original study:
+
+```bibtex
+@article{li2025bias,
+  author  = {Li, Xinyue and Chen, Zhenpeng and Zhang, Jie M. and Sarro, Federica and Zhang, Ying and Liu, Xuanzhe},
+  title   = {Bias behind the Wheel: Fairness Testing of Autonomous Driving Systems},
+  journal = {ACM Transactions on Software Engineering and Methodology},
+  volume  = {34},
+  number  = {3},
+  articleno = {82},
+  year    = {2025},
+  doi     = {10.1145/3702989}
+}
+```

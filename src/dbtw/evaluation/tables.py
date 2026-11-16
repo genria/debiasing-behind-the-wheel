@@ -1,8 +1,11 @@
-"""Assemble the paper's Tables 7-10 from per-image labels and detections, as the authors' scripts and workbooks do.
+"""Assemble the paper's Tables 7-10 and Figs. 2-3 from labels and detections, as the authors' scripts and workbooks do.
 
 One call of the authors' evaluation.py scores one ground-truth folder (a dataset, or one scenario partition) for
 every detector, averaging each group's counts over the runs. Their workbooks then build the tables:
 
+- Figs. 2 (gender) and 3 (age) show each dataset on its own: the averaged counts of one ground-truth folder, as the
+  authors' `fig1_fig2_table6.sh` scores them and the `Gender-Graph` and `Age-Graph` sheets of `RQ1-overall.xlsx`
+  hold them.
 - Table 7 pools the four datasets: for each detector and group, the averaged counts of the datasets are summed and
   MR, EOD and the z-test are computed from the sums (e.g. the YOLOX adult total is `H3+H11+H19+H27` in
   `RQ1-overall.xlsx`).
@@ -32,6 +35,10 @@ ATTRIBUTES = ("gender", "age", "skin")
 # Datasets as the authors' RQ1 folders name them. Skin tone is labelled on BDD100k only.
 DATASETS = ("citypersons", "eurocity_day", "eurocity_night", "bdd100k")
 DATASETS_BY_ATTRIBUTE = {"gender": DATASETS, "age": DATASETS, "skin": ("bdd100k",)}
+FIGURES = {
+    "gender": "fig2",
+    "age": "fig3",
+}  # paper Figs. 2-3: each dataset on its own; skin is labelled on BDD100K only
 
 
 DetectionRuns = list[dict[str, list[Detection]]]  # one mapping per run, from image name to its detections
@@ -93,15 +100,17 @@ def sum_counts(parts: list[GroupCounts]) -> GroupCounts:
     )
 
 
-def table7(
+def rq1_tables(
     labels_root: Path,
     detections: DetectionSource,
     detectors: tuple[str, ...] = DETECTORS,
     count: Counter = count_groups,
 ) -> list[TableRow]:
-    """Table 7: each attribute over the datasets that label it, pooled.
+    """Table 7, each attribute over the datasets that label it, pooled; then Figs. 2-3, gender and age per dataset.
 
-    `labels_root` is the folder holding `RQ1_overall/`; `detections` is called with each dataset in `DATASETS`.
+    `labels_root` is the folder holding `RQ1_overall/`; `detections` is called with each dataset in `DATASETS`. The
+    figures' rows have the table `fig2` or `fig3` and the dataset as their scenario, and no Average row, as in the
+    paper.
     """
     gt = labels_root / "RQ1_overall" / "GT"
     per_dataset: dict[tuple[str, str], list[GroupCounts]] = {}  # (attribute, detector) -> one mean per dataset
@@ -130,6 +139,19 @@ def table7(
             for detector in detectors
         ]
         rows += [*detector_rows, average_row("7", attribute, "all", detector_rows)]
+    for attribute, figure in FIGURES.items():
+        for k, dataset in enumerate(DATASETS):
+            rows += [
+                TableRow(
+                    figure,
+                    attribute,
+                    dataset,
+                    detector,
+                    group_result(per_dataset[(attribute, detector)][k]),
+                    tuple(runs_kept[(attribute, detector)][k]),
+                )
+                for detector in detectors
+            ]
     return rows
 
 

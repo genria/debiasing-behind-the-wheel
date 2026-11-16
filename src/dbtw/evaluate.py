@@ -7,18 +7,21 @@ Steps:
 
 1. Read our detections (`make detect`): one run per detector, `$DATA_DIR/detections/<detector>/<dataset>/`. Our
    inference is deterministic, so one run stands for the authors' ten identical ones.
-2. Assemble Tables 7-10 from the authors' labels and scenario partitions as their workbooks do
-   (`dbtw.evaluation.tables`). A scenario partition finds each image's detections by name in the four dataset
-   folders.
+2. Assemble Tables 7-10 from the authors' labels and scenario partitions as their workbooks do, and the
+   per-dataset rows of Figs. 2-3 (`dbtw.evaluation.tables`). A scenario partition finds each image's detections by
+   name in the four dataset folders.
 3. Draw Table 11 from one recorded seed (`dbtw.evaluation.sensitivity`, Deviation D2).
 4. Add the additional statistics, ours (`dbtw.evaluation.additional`): for every row of Tables 7-10, Wilson 95 %
    intervals for each group's MR, Newcombe's interval for the EOD, and Holm-corrected p-values with one family per
    table; and Tables 7-10 again with one-to-one matching.
-5. Write `table7.csv` ... `table11.csv` and `one_to_one.csv` to the output folder.
+5. Count the box sizes of Fig. 4 in bins (`dbtw.evaluation.box_sizes`, Deviation D7): adults, children, and the
+   pedestrians every detector detects or every detector misses.
+6. Write `table7.csv` ... `table11.csv`, `one_to_one.csv` (Tables 7-10), `figure2.csv`, `figure3.csv` and
+   `figure4.csv` to the output folder.
 
 Rates are written in percent, rounded as the paper prints them (two decimals, halves away from zero), and only when
-written. Every output is aggregate: counts, rates, intervals and p-values per group. No per-pedestrian outcome is
-written.
+written. Every output is aggregate: counts, rates, intervals and p-values per group, and boxes per size bin. No
+per-pedestrian outcome is written.
 """
 
 import argparse
@@ -31,19 +34,21 @@ from pathlib import Path
 
 from .data.authors_files import AuthorsFileError
 from .evaluation.additional import holm, newcombe_interval, wilson_interval
+from .evaluation.box_sizes import group_sizes, size_lines
 from .evaluation.matching import count_groups, count_groups_one_to_one
 from .evaluation.metrics import SIGNIFICANCE_LEVEL
 from .evaluation.sensitivity import SEED, SensitivityRow, table11
 from .evaluation.tables import (
     DATASETS,
     DETECTORS,
+    FIGURES,
     Counter,
     DetectionSource,
     TableRow,
     read_runs,
+    rq1_tables,
     scenario_ground_truth,
     scenario_table,
-    table7,
 )
 from .parity.paper import as_printed_percent
 from .run_manifest import RUN_MANIFEST, RunManifestError, data_manifest_hashes, finish_run, refuse, start_run
@@ -64,9 +69,9 @@ def our_scenario_detections(detections_root: Path) -> DetectionSource:
 
 
 def replication_tables(labels_root: Path, detections_root: Path, count: Counter = count_groups) -> list[TableRow]:
-    """Tables 7-10 from our detections, in table order."""
-    logger.info("Table 7")
-    rows = table7(labels_root, our_detections(detections_root), count=count)
+    """Tables 7-10 and the rows of Figs. 2-3 from our detections, in table order."""
+    logger.info("Table 7 and Figs. 2-3")
+    rows = rq1_tables(labels_root, our_detections(detections_root), count=count)
     for table, ground_truth in scenario_ground_truth(labels_root).items():
         logger.info("Table %s", table)
         rows += scenario_table(table, ground_truth, our_scenario_detections(detections_root), count=count)
@@ -162,19 +167,24 @@ def write_csv(path: Path, lines: list[dict[str, str]]) -> None:
 
 
 def evaluate(labels_root: Path, detections_root: Path, out_dir: Path) -> int:
-    """Steps 1-5 of the module docstring; return the exit status."""
+    """Steps 1-6 of the module docstring; return the exit status."""
     try:
         rows = replication_tables(labels_root, detections_root)
         sensitivity = sensitivity_table(labels_root, detections_root)
         logger.info("Tables 7-10 with one-to-one matching")
         one_to_one = replication_tables(labels_root, detections_root, count_groups_one_to_one)
+        logger.info("Fig. 4")
+        sizes = group_sizes(labels_root, our_detections(detections_root))
     except (AuthorsFileError, ValueError, OSError) as e:
         print(f"Cannot score our detections: {e}", file=sys.stderr)
         return 1
     for table in TABLES:
         write_csv(out_dir / f"table{table}.csv", table_lines([row for row in rows if row.table == table]))
     write_csv(out_dir / "table11.csv", sensitivity_lines(sensitivity))
-    write_csv(out_dir / "one_to_one.csv", table_lines(one_to_one))
+    write_csv(out_dir / "one_to_one.csv", table_lines([row for row in one_to_one if row.table in TABLES]))
+    for figure in FIGURES.values():
+        write_csv(out_dir / f"figure{figure[-1]}.csv", table_lines([row for row in rows if row.table == figure]))
+    write_csv(out_dir / "figure4.csv", size_lines(sizes))
     for row in rows:
         if row.table == "7" and row.detector == "average":
             privileged, unprivileged = (percent(rate) for rate in row.result.miss_rate)

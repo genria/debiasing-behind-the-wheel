@@ -1,4 +1,4 @@
-"""Parity layer 1: our protocol code, run on the authors' released detections, against the paper's Tables 7-11.
+"""Parity layer 1: our protocol code on the authors' released detections, against the paper's Tables 7-11, Figs. 2-4.
 
 Usage:
     python -m dbtw.parity.layer1 [--labels-root PATH] [--images-root PATH] [--authors-repo PATH] [--out-dir PATH]
@@ -12,11 +12,15 @@ Steps:
 2. Compare every printed cell of the paper with ours, rounded as the paper prints it, and the paper's shading with
    our z-test at the significance level. In Table 11 the adult MRs and EODs are compared with the range of our
    draws (Deviation D2).
-3. Write `layer1_evaluation.csv` (one line per cell) and `layer1_runs.csv` (whether the ten released runs give the
-   same counts) to the output folder, and print a summary per table.
+3. Compare Figs. 2-4, which the paper draws without printing values (`dbtw.parity.figures`): the counts of Figs.
+   2-3 with the authors' `RQ1-overall.xlsx`, the box sizes of Fig. 4 with the authors' `fig3/` files bin by bin, and
+   the paper's statements on the figures with ours.
+4. Write `layer1_evaluation.csv` (one line per cell), `layer1_runs.csv` (whether the ten released runs give the same
+   counts) and `layer1_figures.csv` (one line per figure check) to the output folder, and print a summary per table.
 
-Exits with status 1 if any cell differs, apart from the cells listed in `PAPER_ERRORS` with their evidence, where
-ours must equal the value the evidence predicts. Every output is aggregate: counts, rates and p-values per group.
+Exits with status 1 if any cell or figure check differs, apart from the cells listed in `PAPER_ERRORS` with their
+evidence, where ours must equal the value the evidence predicts. Every output is aggregate: counts, rates and p-values
+per group, and boxes per size bin.
 """
 
 import argparse
@@ -28,6 +32,8 @@ from decimal import Decimal
 from pathlib import Path
 
 from ..data.authors_files import AuthorsFileError
+from ..data.workbook import WorkbookError
+from ..evaluation.box_sizes import group_sizes
 from ..evaluation.contrast import CONTRAST_LEVELS, as_written, contrast_levels, level_edges, rms_contrast
 from ..evaluation.metrics import SIGNIFICANCE_LEVEL
 from ..evaluation.sensitivity import SEED, SensitivityRow, table11
@@ -37,11 +43,20 @@ from ..evaluation.tables import (
     TableRow,
     released_detections,
     released_scenario_detections,
+    rq1_tables,
     scenario_ground_truth,
     scenario_table,
-    table7,
 )
 from ..run_manifest import RUN_MANIFEST, RunManifestError, data_manifest_hashes, finish_run, refuse, start_run
+from .figures import (
+    AUTHORS_BOX_SIZES,
+    AUTHORS_WORKBOOK,
+    compare_box_sizes,
+    compare_counts,
+    compare_small_boxes,
+    compare_statements,
+    read_workbook,
+)
 from .paper import PaperCell, as_printed_percent, read_paper_tables
 
 logger = logging.getLogger(__name__)
@@ -367,7 +382,7 @@ def score_and_compare(labels_root: Path, images_root: Path, authors_repo: Path, 
     """Steps 1-3 of the module docstring; return the exit status."""
     try:
         logger.info("Table 7")
-        rows = table7(labels_root, released_detections(labels_root))
+        rows = rq1_tables(labels_root, released_detections(labels_root))
         for table, ground_truth in scenario_ground_truth(labels_root).items():
             logger.info("Table %s", table)
             rows += scenario_table(table, ground_truth, released_scenario_detections(labels_root))
@@ -375,7 +390,12 @@ def score_and_compare(labels_root: Path, images_root: Path, authors_repo: Path, 
         sensitivity = table11(labels_root, released_detections(labels_root))
         logger.info("Contrast partition")
         contrast = check_contrast(labels_root, images_root, authors_repo / AUTHORS_CONTRAST_VALUES)
-    except (AuthorsFileError, ValueError, OSError) as e:
+        logger.info("Figs. 2-4")
+        sizes = group_sizes(labels_root, released_detections(labels_root))
+        figures = compare_counts(read_workbook(authors_repo / AUTHORS_WORKBOOK), rows) + compare_statements(rows)
+        figures += compare_box_sizes(sizes, authors_repo / AUTHORS_BOX_SIZES)
+        figures += compare_small_boxes(sizes, authors_repo / AUTHORS_BOX_SIZES)
+    except (AuthorsFileError, WorkbookError, ValueError, OSError) as e:
         print(f"Cannot score the released detections: {e}", file=sys.stderr)
         return 1
 
@@ -385,6 +405,7 @@ def score_and_compare(labels_root: Path, images_root: Path, authors_repo: Path, 
     write_csv(out_dir / "layer1_evaluation.csv", lines)
     write_csv(out_dir / "layer1_runs.csv", run_spread(rows))
     write_csv(out_dir / "layer1_contrast.csv", contrast)
+    write_csv(out_dir / "layer1_figures.csv", figures)
 
     for table in LAYER1_TABLES:
         mine = [line for line in lines if line["table"] == table]
@@ -397,7 +418,11 @@ def score_and_compare(labels_root: Path, images_root: Path, authors_repo: Path, 
         )
     contrast_ok = sum(line["matches"] == "1" for line in contrast)
     print(f"Contrast partition: {contrast_ok}/{len(contrast)} checks match")
+    for figure in ("fig2", "fig3", "fig4"):
+        mine = [line for line in figures if line["figure"] == figure]
+        print(f"Fig. {figure[-1]}: {sum(line['matches'] == '1' for line in mine)}/{len(mine)} checks match")
     problems = failures(lines) + [f"contrast: {line['check']}" for line in contrast if line["matches"] != "1"]
+    problems += [f"{line['figure']}: {line['check']}" for line in figures if line["matches"] != "1"]
     for problem in problems:
         print(f"  differs: {problem}")
     return 1 if problems else 0

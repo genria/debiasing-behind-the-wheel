@@ -1,4 +1,4 @@
-"""Read the authors' label and detection files into typed values: the boundary module for both.
+"""Read the authors' label, detection and box-size files into typed values: the boundary module for them.
 
 The authors keep one `.txt` file per image, named after the image, with one line per box and fields separated by
 single spaces (their README, "GT" and "DT"):
@@ -10,10 +10,15 @@ single spaces (their README, "GT" and "DT"):
 Coordinates are pixels, with (x1, y1) the top-left and (x2, y2) the bottom-right corner. The authors' evaluation.py
 reads every field as a float and the group with `int()`; so does this module.
 
+Their Fig. 4 reads box sizes from CSV files with a header row (`fig3/` in their repository): `width` and `height`
+columns, in pixels, one row per pedestrian; `read_box_sizes` takes the two columns by name, because some files label
+them the other way round.
+
 Error messages give the file name and line number, never the line: a label line holds one pedestrian's
 demographic label.
 """
 
+import csv
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -129,3 +134,21 @@ def read_detection_folder(folder: Path) -> dict[str, list[Detection]]:
     """
     _require_folder(folder)
     return {path.stem: read_detection_file(path) for path in sorted(folder.glob("*.txt"))}
+
+
+def read_box_sizes(path: Path, width_column: str, height_column: str) -> list[tuple[float, float]]:
+    """Read one of the authors' box-size CSV files as (width, height) pairs, in file order.
+
+    Raises:
+        AuthorsFileError: The file is missing, lacks a column, or holds a value that is not a number.
+    """
+    try:
+        with path.open(newline="") as f:
+            rows = list(csv.DictReader(f))
+        return [(float(row[width_column]), float(row[height_column])) for row in rows]
+    except OSError as e:
+        raise AuthorsFileError(f"Cannot read {path.name}: {e}") from e
+    except KeyError as e:
+        raise AuthorsFileError(f"{path.name} has no column {e}") from None
+    except (ValueError, TypeError) as e:
+        raise AuthorsFileError(f"Malformed box size in {path.name}: {e}") from None

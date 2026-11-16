@@ -1,8 +1,9 @@
-"""Keep the README in step with the code it describes.
+"""Keep the public documents in step with the code and the committed results they describe.
 
 Each check is an inventory test: it loops over every member and fails with the list of all misses.
 """
 
+import csv
 import re
 from pathlib import Path
 
@@ -21,7 +22,8 @@ from dbtw.parity.layer3 import MAX_PEDESTRIAN_DIFFERENCE
 ROOT = Path(__file__).resolve().parent.parent
 README = ROOT / "README.md"
 MAKEFILE = ROOT / "Makefile"
-PUBLIC_DOCS = sorted(path for path in [README, ROOT / "CONTRIBUTING.md", ROOT / "DEVIATIONS.md"] if path.exists())
+REPORT = ROOT / "results" / "report.md"
+PUBLIC_DOCS = [README, ROOT / "CONTRIBUTING.md", ROOT / "DEVIATIONS.md", REPORT]
 
 
 def makefile_targets() -> set[str]:
@@ -130,3 +132,42 @@ def test_stated_limits_match_their_constants() -> None:
             if value != constant:
                 problems.append(f"{name}: {pattern!r} states {stated}, the constant is {constant}")
     assert not problems, problems
+
+
+# A number with decimals, not part of a longer token such as a version, a file name or a range's other end.
+DECIMAL = re.compile(r"(?<![\w.])-?\d+\.\d+(?![\w])")
+
+
+def committed_values() -> set[str]:
+    """Every field of every committed table and parity CSV, and its magnitude; a range `low..high` counts as both ends.
+
+    The magnitude lets the report quote a gap without its sign ("missed more often by 2.13 points").
+    """
+    values: set[str] = set()
+    for path in sorted(
+        [*ROOT.joinpath("results", "tables").glob("*.csv"), *ROOT.joinpath("results", "parity").glob("*.csv")]
+    ):
+        with path.open(newline="") as f:
+            for row in csv.reader(f):
+                for field in row:
+                    ends = field.split("..")
+                    values |= set(ends) | {end.removeprefix("-") for end in ends}
+    return values
+
+
+def test_every_number_in_the_report_is_in_a_committed_table() -> None:
+    """Each number with decimals that the report quotes is a value in `results/tables/` or `results/parity/`."""
+    values = committed_values()
+    missing = sorted({number for number in DECIMAL.findall(REPORT.read_text()) if number not in values})
+    assert not missing, f"Numbers in results/report.md found in no committed table: {missing}"
+
+
+def test_every_figure_is_shown_in_the_report() -> None:
+    """Each figure `make report` committed is shown in the report."""
+    report = REPORT.read_text()
+    missing = [
+        path.name
+        for path in sorted(ROOT.joinpath("results", "figures").glob("*.svg"))
+        if f"](figures/{path.name})" not in report
+    ]
+    assert not missing, f"Figures not shown in results/report.md: {missing}"

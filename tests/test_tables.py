@@ -11,9 +11,9 @@ from dbtw.evaluation.tables import (
     DetectionSource,
     read_runs,
     released_detections,
+    rq1_tables,
     scenario_table,
     sum_counts,
-    table7,
 )
 from dbtw.parity.layer1 import compare
 from dbtw.parity.paper import PaperCell, as_printed_percent, read_paper_tables
@@ -51,7 +51,8 @@ def test_table7_pools_datasets_by_summing_their_averaged_counts(tmp_path: Path) 
         dt = tmp_path / "RQ1_overall" / "DT" / dataset / "yolox"
         write_detections(dt, f"{dataset}_a", range(RUNS))
         write_detections(dt, f"{dataset}_b", range(RUNS // 2))
-    rows = {(r.attribute, r.detector): r for r in table7(tmp_path, released_detections(tmp_path), detectors=("yolox",))}
+    all_rows = rq1_tables(tmp_path, released_detections(tmp_path), detectors=("yolox",))
+    rows = {(r.attribute, r.detector): r for r in all_rows if r.table == "7"}
     age = rows[("age", "yolox")].result
     # per dataset: adults 1.5 detected of 2, child 0.5 of 1; four datasets pooled
     assert age.counts == GroupCounts(detected=(6.0, 2.0), missed=(2.0, 2.0))
@@ -60,6 +61,14 @@ def test_table7_pools_datasets_by_summing_their_averaged_counts(tmp_path: Path) 
     skin = rows[("skin", "yolox")].result  # BDD100k only
     assert skin.counts == GroupCounts(detected=(1.5, 0.5), missed=(0.5, 0.5))
     assert rows[("age", "average")].result.counts == age.counts
+    # Figs. 2-3: each dataset on its own, gender and age only, no Average row
+    figures = {(r.table, r.attribute, r.scenario, r.detector): r for r in all_rows if r.table != "7"}
+    assert sorted({(t, a) for t, a, _, _ in figures}) == [("fig2", "gender"), ("fig3", "age")]
+    assert {d for _, _, _, d in figures} == {"yolox"}
+    for dataset in DATASETS:
+        figure_age = figures[("fig3", "age", dataset, "yolox")]
+        assert figure_age.result.counts == GroupCounts(detected=(1.5, 0.5), missed=(0.5, 0.5))
+        assert len(figure_age.run_counts) == RUNS
 
 
 def test_average_row_is_the_mean_of_the_detectors_counts(tmp_path: Path) -> None:

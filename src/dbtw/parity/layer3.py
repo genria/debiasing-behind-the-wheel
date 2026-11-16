@@ -1,7 +1,8 @@
-"""Parity layer 3: our detections, scored by our evaluation, against the paper's Tables 7-11.
+"""Parity layer 3: our detections, scored by our evaluation, against the paper's Tables 7-11 and Figs. 2-4.
 
 Usage:
-    python -m dbtw.parity.layer3 [--labels-root PATH] [--detections-root PATH] [--parity-dir PATH] [--run-manifest PATH]
+    python -m dbtw.parity.layer3 [--labels-root PATH] [--detections-root PATH] [--authors-repo PATH]
+                                 [--parity-dir PATH] [--run-manifest PATH]
 
 Steps:
 
@@ -18,7 +19,11 @@ Steps:
 4. Mark each line with whether the same cell passes layer 1 and whether its detector passes layer 2, read from
    their tables in the parity folder, so a failure an earlier layer explains is told apart from one that starts in
    this layer.
-5. Write `layer3_end_to_end.csv` to the parity folder, and print each detector's verdict.
+5. Figs. 2-4 (`dbtw.parity.figures`): compare each per-dataset MR and EOD of Figs. 2-3 with the one the authors'
+   `RQ1-overall.xlsx` counts give, under the same allowance; compare how many children's and undetected
+   pedestrians' boxes exceed the bound the paper states for Fig. 4 with the authors' files; and write the paper's
+   statements on the significant gaps of Figs. 2-3 beside ours, not judged.
+6. Write `layer3_end_to_end.csv` and `layer3_figures.csv` to the parity folder, and print each detector's verdict.
 
 Significance marks are written but not judged: an EOD near the 0.05 cut-off can change its mark within the
 allowance. Exits with status 1 if any cell is outside its allowance. Every output is aggregate: rates per group.
@@ -32,11 +37,22 @@ import sys
 from pathlib import Path
 
 from ..data.authors_files import AuthorsFileError
-from ..evaluate import replication_tables, sensitivity_table
+from ..data.workbook import WorkbookError
+from ..evaluate import our_detections, replication_tables, sensitivity_table
+from ..evaluation.box_sizes import group_sizes
 from ..evaluation.metrics import SIGNIFICANCE_LEVEL
 from ..evaluation.sensitivity import SEED, SensitivityRow
 from ..evaluation.tables import DETECTORS, TableRow
 from ..run_manifest import RUN_MANIFEST, RunManifestError, data_manifest_hashes, finish_run, refuse, start_run
+from .figures import (
+    AUTHORS_BOX_SIZES,
+    AUTHORS_WORKBOOK,
+    compare_small_boxes,
+    compare_statements,
+    rate_lines,
+    read_workbook,
+    statement_lines,
+)
 from .layer1 import PAPER_ERRORS, metric_value, scenario_name, write_csv
 from .paper import PaperCell, as_printed_percent, read_paper_tables
 
@@ -165,6 +181,22 @@ def read_csv(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(f))
 
 
+def layer2_verdicts(parity_dir: Path) -> dict[str, bool]:
+    """Whether each detector passes layer 2, from its table in the parity folder.
+
+    Raises:
+        OSError: The table is missing: run the layers in order.
+        ValueError: A detector has no verdict.
+    """
+    layer2 = {
+        c["detector"]: c["passes"] == "1" for c in read_csv(parity_dir / "layer2_ports.csv") if c["dataset"] == "all"
+    }
+    missing = [d for d in DETECTORS if d not in layer2]
+    if missing:
+        raise ValueError(f"layer2_ports.csv has no verdict for {missing}; run layer 2 on every detector")
+    return layer2
+
+
 def mark_earlier_layers(lines: list[dict[str, str]], parity_dir: Path) -> None:
     """Add whether the cell passes layer 1 and whether its detector passes layer 2 (step 4).
 
@@ -178,12 +210,7 @@ def mark_earlier_layers(lines: list[dict[str, str]], parity_dir: Path) -> None:
         or bool(c["paper_error"])
         for c in read_csv(parity_dir / "layer1_evaluation.csv")
     }
-    layer2 = {
-        c["detector"]: c["passes"] == "1" for c in read_csv(parity_dir / "layer2_ports.csv") if c["dataset"] == "all"
-    }
-    missing = [d for d in DETECTORS if d not in layer2]
-    if missing:
-        raise ValueError(f"layer2_ports.csv has no verdict for {missing}; run layer 2 on every detector")
+    layer2 = layer2_verdicts(parity_dir)
     layer2["average"] = all(layer2[d] for d in DETECTORS)
     layer2[PASSING_AVERAGE] = True
     for entry in lines:
@@ -210,12 +237,25 @@ def verdicts(lines: list[dict[str, str]]) -> list[str]:
     return summaries
 
 
-def score_and_compare(labels_root: Path, detections_root: Path, parity_dir: Path) -> int:
-    """Steps 1-5 of the module docstring; return the exit status."""
+def figure_lines(
+    rows: list[TableRow], labels_root: Path, detections_root: Path, authors_repo: Path
+) -> list[dict[str, str]]:
+    """Step 5: Figs. 2-4, ours against the authors' workbook and box-size files, and the paper's statements."""
+    sizes = group_sizes(labels_root, our_detections(detections_root))
+    lines = rate_lines(read_workbook(authors_repo / AUTHORS_WORKBOOK), rows, allowance)
+    lines += statement_lines(compare_small_boxes(sizes, authors_repo / AUTHORS_BOX_SIZES), judged=True)
+    # Like the tables' significance marks, a count of significant gaps can change within the allowance
+    lines += statement_lines(compare_statements(rows), judged=False)
+    return lines
+
+
+def score_and_compare(labels_root: Path, detections_root: Path, authors_repo: Path, parity_dir: Path) -> int:
+    """Steps 1-6 of the module docstring; return the exit status."""
     try:
         rows = replication_tables(labels_root, detections_root)
         sensitivity = sensitivity_table(labels_root, detections_root)
-    except (AuthorsFileError, ValueError, OSError) as e:
+        figures = figure_lines(rows, labels_root, detections_root, authors_repo)
+    except (AuthorsFileError, WorkbookError, ValueError, OSError) as e:
         print(f"Cannot score our detections: {e}", file=sys.stderr)
         return 1
     cells = read_paper_tables()
@@ -231,13 +271,20 @@ def score_and_compare(labels_root: Path, detections_root: Path, parity_dir: Path
             lines += passing_averages(tables, rows, passing)
         lines += compare_sensitivity([c for c in cells if c.table == "11"], sensitivity, rows)
         mark_earlier_layers(lines, parity_dir)
+        layer2 = layer2_verdicts(parity_dir)
+        for entry in figures:
+            entry["layer2_passes"] = str(int(layer2[entry["detector"]])) if entry["detector"] else ""
     except (OSError, ValueError) as e:
         print(f"Cannot read an earlier layer's table (run the layers in order): {e}", file=sys.stderr)
         return 1
     write_csv(parity_dir / "layer3_end_to_end.csv", lines)
+    write_csv(parity_dir / "layer3_figures.csv", figures)
     for summary in verdicts(lines):
         print(summary)
-    return 1 if any(entry["passes"] != "1" for entry in lines) else 0
+    judged = [entry for entry in figures if entry["passes"]]
+    failing = [entry for entry in judged if entry["passes"] != "1"]
+    print(f"Figs. 2-4: {len(judged) - len(failing)}/{len(judged)} checks within the allowance")
+    return 1 if failing or any(entry["passes"] != "1" for entry in lines) else 0
 
 
 def main(argv: list[str]) -> int:
@@ -245,6 +292,7 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="python -m dbtw.parity.layer3", description="Parity layer 3.")
     parser.add_argument("--labels-root", type=Path, default=None, help="default: $DATA_DIR/labels/labels")
     parser.add_argument("--detections-root", type=Path, default=None, help="default: $DATA_DIR/detections")
+    parser.add_argument("--authors-repo", type=Path, default=None, help="default: $DATA_DIR/authors-repo")
     parser.add_argument("--parity-dir", type=Path, default=Path("results/parity"), help="layers 1-2 in, layer 3 out")
     parser.add_argument("--run-manifest", type=Path, default=RUN_MANIFEST, help="the run manifest to append to")
     args = parser.parse_args(argv)
@@ -252,14 +300,15 @@ def main(argv: list[str]) -> int:
     data_dir = Path(os.environ["DATA_DIR"]) if os.environ.get("DATA_DIR") else None
     labels_root: Path | None = args.labels_root or (data_dir / "labels" / "labels" if data_dir else None)
     detections_root: Path | None = args.detections_root or (data_dir / "detections" if data_dir else None)
-    if labels_root is None or detections_root is None:
-        print("Set DATA_DIR or pass --labels-root and --detections-root", file=sys.stderr)
+    authors_repo: Path | None = args.authors_repo or (data_dir / "authors-repo" if data_dir else None)
+    if labels_root is None or detections_root is None or authors_repo is None:
+        print("Set DATA_DIR or pass --labels-root, --detections-root and --authors-repo", file=sys.stderr)
         return 1
     try:
         run = start_run("make parity", ["python -m dbtw.parity.layer3", *argv], SEED, args.run_manifest)
     except RunManifestError as e:
         return refuse(e)
-    status = score_and_compare(labels_root, detections_root, args.parity_dir)
+    status = score_and_compare(labels_root, detections_root, authors_repo, args.parity_dir)
     derived = {f"detections/{detector}": detections_root / detector for detector in DETECTORS}
     finish_run(run, status, data_manifest_hashes("make parity"), derived, args.run_manifest)
     return status
