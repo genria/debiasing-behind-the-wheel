@@ -181,5 +181,548 @@
     },
     "exit_status": 0,
     "finished_utc": "2026-11-16T01:37:06+00:00"
+  },
+  {
+    "stage": "make convert",
+    "command": [
+      "python scripts/convert_alfnet.py"
+    ],
+    "seed": null,
+    "git_commit": "d2ebd053c9a5ca98df640bcdf2390fdab3968928",
+    "git_clean": true,
+    "image_id": "945e790d481a7f7ad5f5ff60c49c41d7662e9983391ec216875f97d7698ab49a",
+    "data_manifest": {
+      "models.zip": {
+        "sha256": "65c78dc1c8032941fca773e30a23b18e8d782a64e7fca834652b57ff4e19c508",
+        "tree_sha256": "ba97e440f11a15454547a9b62be1514cc9b7b742fb008dd63b76376350637f33"
+      },
+      "faster_rcnn_x101_64x4d_fpn_mstrain_3x_coco_20210524_124528-26c63de6.pth": {
+        "sha256": "26c63de6cb3b2e19f689ce4f5edad04d42f344a6db584a14d3cb199d914737c7",
+        "tree_sha256": ""
+      }
+    },
+    "derived_files": {
+      "converted/alfnet.pt": "2d3e76882061c72041ba89c63e53e9d2c7393422b9938185cae38d7b84006261"
+    },
+    "exit_status": 0,
+    "finished_utc": "2026-11-16T01:50:10+00:00"
+  },
+  {
+    "stage": "make convert",
+    "command": [
+      "python scripts/convert_cascade_rcnn.py"
+    ],
+    "seed": null,
+    "git_commit": "d2ebd053c9a5ca98df640bcdf2390fdab3968928",
+    "git_clean": true,
+    "image_id": "945e790d481a7f7ad5f5ff60c49c41d7662e9983391ec216875f97d7698ab49a",
+    "data_manifest": {
+      "models.zip": {
+        "sha256": "65c78dc1c8032941fca773e30a23b18e8d782a64e7fca834652b57ff4e19c508",
+        "tree_sha256": "ba97e440f11a15454547a9b62be1514cc9b7b742fb008dd63b76376350637f33"
+      },
+      "faster_rcnn_x101_64x4d_fpn_mstrain_3x_coco_20210524_124528-26c63de6.pth": {
+        "sha256": "26c63de6cb3b2e19f689ce4f5edad04d42f344a6db584a14d3cb199d914737c7",
+        "tree_sha256": ""
+      }
+    },
+    "derived_files": {
+      "converted/cascade_rcnn.pt": "c4887970491ef573081bab2ff2d8aa22981b483c35470a042cd7ed889ffc543f"
+    },
+    "exit_status": 0,
+    "finished_utc": "2026-11-16T01:50:12+00:00"
+  },
+  {
+    "stage": "make convert",
+    "command": [
+      "python scripts/convert_csp.py"
+    ],
+    "seed": null,
+    "git_commit": "d2ebd053c9a5ca98df640bcdf2390fdab3968928",
+    "git_clean": true,
+    "image_id": "945e790d481a7f7ad5f5ff60c49c41d7662e9983391ec216875f97d7698ab49a",
+    "data_manifest": {
+      "models.zip": {
+        "sha256": "65c78dc1c8032941fca773e30a23b18e8d782a64e7fca834652b57ff4e19c508",
+        "tree_sha256": "ba97e440f11a15454547a9b62be1514cc9b7b742fb008dd63b76376350637f33"
+      },
+      "faster_rcnn_x101_64x4d_fpn_mstrain_3x_coco_20210524_124528-26c63de6.pth": {
+        "sha256": "26c63de6cb3b2e19f689ce4f5edad04d42f344a6db584a14d3cb199d914737c7",
+        "tree_sha256": ""
+      }
+    },
+    "derived_files": {
+      "converted/csp.pt": "3f069923dde97a91e5e20dfc5279c12a12b1d58f5b128bdf72c80dab2a2a3637"
+    },
+    "exit_status": 0,
+    "finished_utc": "2026-11-16T01:50:14+00:00"
+  },
+  {
+    "stage": "make convert",
+    "command": [
+      "python scripts/convert_faster_rcnn.py"
+    ],
+    "seed": null,
+    "git_commit": "d2ebd053c9a5ca98df640bcdf2390fdab3968928",
+    "git_clean": true,
+    "image_id": "945e790d481a7f7ad5f5ff60c49c41d7662e9983391ec216875f97d7698ab49a",
+    "data_manifest": {
+      "models.zip": {
+        "sha256": "65c78dc1c8032941fca773e30a23b18e8d782a64e7fca834652b57ff4e19c508",
+        "tree_sha256": "ba97e440f11a15454547a9b62be1514cc9b7b742fb008dd63b76376350637f33"
+      },
+      "faster_rcnn_x101_64x4d_fpn_mstrain_3x_coco_20210524_124528-26c63de6.pth": {
+        "sha256": "26c63de6cb3b2e19f689ce4f5edad04d42f344a6db584a14d3cb199d914737c7",
+        "tree_sha256": ""
+      }
+    },
+    "derived_files": {
+      "converted/faster_rcnn.pt": "fc6bf77139fa2d8c71e49c091f9190a0e41a749d21e7efb705e2b5778c64be51"
+    },
+    "exit_status": 0,
+    "finished_utc": "2026-11-16T01:50:16+00:00"
+  },
+  {
+    "stage": "make convert",
+    "command": [
+      "python scripts/convert_mgan.py"
+    ],
+    "seed": null,
+    "git_commit": "d2ebd053c9a5ca98df640bcdf2390fdab3968928",
+    "git_clean": true,
+    "image_id": "945e790d481a7f7ad5f5ff60c49c41d7662e9983391ec216875f97d7698ab49a",
+    "data_manifest": {
+      "models.zip": {
+        "sha256": "65c78dc1c8032941fca773e30a23b18e8d782a64e7fca834652b57ff4e19c508",
+        "tree_sha256": "ba97e440f11a15454547a9b62be1514cc9b7b742fb008dd63b76376350637f33"
+      },
+      "faster_rcnn_x101_64x4d_fpn_mstrain_3x_coco_20210524_124528-26c63de6.pth": {
+        "sha256": "26c63de6cb3b2e19f689ce4f5edad04d42f344a6db584a14d3cb199d914737c7",
+        "tree_sha256": ""
+      }
+    },
+    "derived_files": {
+      "converted/mgan.pt": "51e48b28713fc600ed37b459479f4da00101fc0f774a3e6fcb9686eedfd62de7"
+    },
+    "exit_status": 0,
+    "finished_utc": "2026-11-16T01:50:18+00:00"
+  },
+  {
+    "stage": "make convert",
+    "command": [
+      "python scripts/convert_prnet.py"
+    ],
+    "seed": null,
+    "git_commit": "d2ebd053c9a5ca98df640bcdf2390fdab3968928",
+    "git_clean": true,
+    "image_id": "945e790d481a7f7ad5f5ff60c49c41d7662e9983391ec216875f97d7698ab49a",
+    "data_manifest": {
+      "models.zip": {
+        "sha256": "65c78dc1c8032941fca773e30a23b18e8d782a64e7fca834652b57ff4e19c508",
+        "tree_sha256": "ba97e440f11a15454547a9b62be1514cc9b7b742fb008dd63b76376350637f33"
+      },
+      "faster_rcnn_x101_64x4d_fpn_mstrain_3x_coco_20210524_124528-26c63de6.pth": {
+        "sha256": "26c63de6cb3b2e19f689ce4f5edad04d42f344a6db584a14d3cb199d914737c7",
+        "tree_sha256": ""
+      }
+    },
+    "derived_files": {
+      "converted/prnet.pt": "c7d726280d2da7e7d4a7a1f88ef20f23d4a7393e41618daa0ec4795529ca674a"
+    },
+    "exit_status": 0,
+    "finished_utc": "2026-11-16T01:50:20+00:00"
+  },
+  {
+    "stage": "make convert",
+    "command": [
+      "python scripts/convert_retinanet.py"
+    ],
+    "seed": null,
+    "git_commit": "d2ebd053c9a5ca98df640bcdf2390fdab3968928",
+    "git_clean": true,
+    "image_id": "945e790d481a7f7ad5f5ff60c49c41d7662e9983391ec216875f97d7698ab49a",
+    "data_manifest": {
+      "models.zip": {
+        "sha256": "65c78dc1c8032941fca773e30a23b18e8d782a64e7fca834652b57ff4e19c508",
+        "tree_sha256": "ba97e440f11a15454547a9b62be1514cc9b7b742fb008dd63b76376350637f33"
+      },
+      "faster_rcnn_x101_64x4d_fpn_mstrain_3x_coco_20210524_124528-26c63de6.pth": {
+        "sha256": "26c63de6cb3b2e19f689ce4f5edad04d42f344a6db584a14d3cb199d914737c7",
+        "tree_sha256": ""
+      }
+    },
+    "derived_files": {
+      "converted/retinanet.pt": "741f271bf9a55d8d48198bb0711c51466ab068ae1f700a7a9f30d069c8157c47"
+    },
+    "exit_status": 0,
+    "finished_utc": "2026-11-16T01:50:22+00:00"
+  },
+  {
+    "stage": "make convert",
+    "command": [
+      "python scripts/convert_yolox.py"
+    ],
+    "seed": null,
+    "git_commit": "d2ebd053c9a5ca98df640bcdf2390fdab3968928",
+    "git_clean": true,
+    "image_id": "945e790d481a7f7ad5f5ff60c49c41d7662e9983391ec216875f97d7698ab49a",
+    "data_manifest": {
+      "models.zip": {
+        "sha256": "65c78dc1c8032941fca773e30a23b18e8d782a64e7fca834652b57ff4e19c508",
+        "tree_sha256": "ba97e440f11a15454547a9b62be1514cc9b7b742fb008dd63b76376350637f33"
+      },
+      "faster_rcnn_x101_64x4d_fpn_mstrain_3x_coco_20210524_124528-26c63de6.pth": {
+        "sha256": "26c63de6cb3b2e19f689ce4f5edad04d42f344a6db584a14d3cb199d914737c7",
+        "tree_sha256": ""
+      }
+    },
+    "derived_files": {
+      "converted/yolox.pt": "63abb03630ee1e85ae2b788cc5f525ac793c10af546f3e020025a589dab1ade6"
+    },
+    "exit_status": 0,
+    "finished_utc": "2026-11-16T01:50:24+00:00"
+  },
+  {
+    "stage": "make detect",
+    "command": [
+      "python -m dbtw.detection",
+      "--detector",
+      "prnet"
+    ],
+    "seed": 0,
+    "git_commit": "d2ebd053c9a5ca98df640bcdf2390fdab3968928",
+    "git_clean": true,
+    "image_id": "945e790d481a7f7ad5f5ff60c49c41d7662e9983391ec216875f97d7698ab49a",
+    "data_manifest": {
+      "overall.zip": {
+        "sha256": "eda548cc5ca2ee8dc68ec6f40f58e089f7fe2ef6f4fc3400b422b16979de964d",
+        "tree_sha256": "d66ea9191c25af27ea279a693c4c3dca84e0125eb1ea1ffa6728b4e6b6876a22"
+      }
+    },
+    "derived_files": {
+      "converted/prnet.pt": "c7d726280d2da7e7d4a7a1f88ef20f23d4a7393e41618daa0ec4795529ca674a",
+      "detections/prnet": "9df8505ecbba762fcf7a9505300bcecc7b382c8c3188787427f339e1d24a26b7"
+    },
+    "exit_status": 0,
+    "finished_utc": "2026-11-16T03:02:38+00:00"
+  },
+  {
+    "stage": "make detect",
+    "command": [
+      "python -m dbtw.detection",
+      "--detector",
+      "cascade_rcnn"
+    ],
+    "seed": 0,
+    "git_commit": "d2ebd053c9a5ca98df640bcdf2390fdab3968928",
+    "git_clean": true,
+    "image_id": "945e790d481a7f7ad5f5ff60c49c41d7662e9983391ec216875f97d7698ab49a",
+    "data_manifest": {
+      "overall.zip": {
+        "sha256": "eda548cc5ca2ee8dc68ec6f40f58e089f7fe2ef6f4fc3400b422b16979de964d",
+        "tree_sha256": "d66ea9191c25af27ea279a693c4c3dca84e0125eb1ea1ffa6728b4e6b6876a22"
+      }
+    },
+    "derived_files": {
+      "converted/cascade_rcnn.pt": "c4887970491ef573081bab2ff2d8aa22981b483c35470a042cd7ed889ffc543f",
+      "detections/cascade_rcnn": "ab3bb721014d11a93b264e7dbba04f661af8298e24af0ff78ca182880343cd7c"
+    },
+    "exit_status": 0,
+    "finished_utc": "2026-11-16T03:03:04+00:00"
+  },
+  {
+    "stage": "make detect",
+    "command": [
+      "python -m dbtw.detection",
+      "--detector",
+      "faster_rcnn"
+    ],
+    "seed": 0,
+    "git_commit": "d2ebd053c9a5ca98df640bcdf2390fdab3968928",
+    "git_clean": true,
+    "image_id": "945e790d481a7f7ad5f5ff60c49c41d7662e9983391ec216875f97d7698ab49a",
+    "data_manifest": {
+      "overall.zip": {
+        "sha256": "eda548cc5ca2ee8dc68ec6f40f58e089f7fe2ef6f4fc3400b422b16979de964d",
+        "tree_sha256": "d66ea9191c25af27ea279a693c4c3dca84e0125eb1ea1ffa6728b4e6b6876a22"
+      }
+    },
+    "derived_files": {
+      "converted/faster_rcnn.pt": "fc6bf77139fa2d8c71e49c091f9190a0e41a749d21e7efb705e2b5778c64be51",
+      "detections/faster_rcnn": "468d64c6113fe9c65ce44b33854b6f23cd1970da95a91503c6ad26b24dd1594b"
+    },
+    "exit_status": 0,
+    "finished_utc": "2026-11-16T03:17:05+00:00"
+  },
+  {
+    "stage": "make detect",
+    "command": [
+      "python -m dbtw.detection",
+      "--detector",
+      "alfnet"
+    ],
+    "seed": 0,
+    "git_commit": "d2ebd053c9a5ca98df640bcdf2390fdab3968928",
+    "git_clean": true,
+    "image_id": "945e790d481a7f7ad5f5ff60c49c41d7662e9983391ec216875f97d7698ab49a",
+    "data_manifest": {
+      "overall.zip": {
+        "sha256": "eda548cc5ca2ee8dc68ec6f40f58e089f7fe2ef6f4fc3400b422b16979de964d",
+        "tree_sha256": "d66ea9191c25af27ea279a693c4c3dca84e0125eb1ea1ffa6728b4e6b6876a22"
+      }
+    },
+    "derived_files": {
+      "converted/alfnet.pt": "2d3e76882061c72041ba89c63e53e9d2c7393422b9938185cae38d7b84006261",
+      "detections/alfnet": "07c3fc4cd70f41cbc64fc2010d18f5ae2bf8fb4cbf2f8c3997bd13413a36d328"
+    },
+    "exit_status": 0,
+    "finished_utc": "2026-11-16T04:15:29+00:00"
+  },
+  {
+    "stage": "make detect",
+    "command": [
+      "python -m dbtw.detection",
+      "--detector",
+      "mgan"
+    ],
+    "seed": 0,
+    "git_commit": "d2ebd053c9a5ca98df640bcdf2390fdab3968928",
+    "git_clean": true,
+    "image_id": "945e790d481a7f7ad5f5ff60c49c41d7662e9983391ec216875f97d7698ab49a",
+    "data_manifest": {
+      "overall.zip": {
+        "sha256": "eda548cc5ca2ee8dc68ec6f40f58e089f7fe2ef6f4fc3400b422b16979de964d",
+        "tree_sha256": "d66ea9191c25af27ea279a693c4c3dca84e0125eb1ea1ffa6728b4e6b6876a22"
+      }
+    },
+    "derived_files": {
+      "converted/mgan.pt": "51e48b28713fc600ed37b459479f4da00101fc0f774a3e6fcb9686eedfd62de7",
+      "detections/mgan": "f97892c1e5076315c6e2aac0563fdf5086235ecefc5216891a49282de91004fa"
+    },
+    "exit_status": 0,
+    "finished_utc": "2026-11-16T04:16:47+00:00"
+  },
+  {
+    "stage": "make detect",
+    "command": [
+      "python -m dbtw.detection",
+      "--detector",
+      "csp"
+    ],
+    "seed": 0,
+    "git_commit": "d2ebd053c9a5ca98df640bcdf2390fdab3968928",
+    "git_clean": true,
+    "image_id": "945e790d481a7f7ad5f5ff60c49c41d7662e9983391ec216875f97d7698ab49a",
+    "data_manifest": {
+      "overall.zip": {
+        "sha256": "eda548cc5ca2ee8dc68ec6f40f58e089f7fe2ef6f4fc3400b422b16979de964d",
+        "tree_sha256": "d66ea9191c25af27ea279a693c4c3dca84e0125eb1ea1ffa6728b4e6b6876a22"
+      }
+    },
+    "derived_files": {
+      "converted/csp.pt": "3f069923dde97a91e5e20dfc5279c12a12b1d58f5b128bdf72c80dab2a2a3637",
+      "detections/csp": "d7d4d9bf35c83f0bd53fa15144869b1fa3615b320c515a8b72e6b4515c86f62d"
+    },
+    "exit_status": 0,
+    "finished_utc": "2026-11-16T04:25:50+00:00"
+  },
+  {
+    "stage": "make detect",
+    "command": [
+      "python -m dbtw.detection",
+      "--detector",
+      "yolox"
+    ],
+    "seed": 0,
+    "git_commit": "d2ebd053c9a5ca98df640bcdf2390fdab3968928",
+    "git_clean": true,
+    "image_id": "945e790d481a7f7ad5f5ff60c49c41d7662e9983391ec216875f97d7698ab49a",
+    "data_manifest": {
+      "overall.zip": {
+        "sha256": "eda548cc5ca2ee8dc68ec6f40f58e089f7fe2ef6f4fc3400b422b16979de964d",
+        "tree_sha256": "d66ea9191c25af27ea279a693c4c3dca84e0125eb1ea1ffa6728b4e6b6876a22"
+      }
+    },
+    "derived_files": {
+      "converted/yolox.pt": "63abb03630ee1e85ae2b788cc5f525ac793c10af546f3e020025a589dab1ade6",
+      "detections/yolox": "5b46ddc47d7bd434b26e3ce58dcb1f3cdc540910954cdd7c9ee55b7cd82511bc"
+    },
+    "exit_status": 0,
+    "finished_utc": "2026-11-16T04:35:40+00:00"
+  },
+  {
+    "stage": "make detect",
+    "command": [
+      "python -m dbtw.detection",
+      "--detector",
+      "retinanet"
+    ],
+    "seed": 0,
+    "git_commit": "d2ebd053c9a5ca98df640bcdf2390fdab3968928",
+    "git_clean": true,
+    "image_id": "945e790d481a7f7ad5f5ff60c49c41d7662e9983391ec216875f97d7698ab49a",
+    "data_manifest": {
+      "overall.zip": {
+        "sha256": "eda548cc5ca2ee8dc68ec6f40f58e089f7fe2ef6f4fc3400b422b16979de964d",
+        "tree_sha256": "d66ea9191c25af27ea279a693c4c3dca84e0125eb1ea1ffa6728b4e6b6876a22"
+      }
+    },
+    "derived_files": {
+      "converted/retinanet.pt": "741f271bf9a55d8d48198bb0711c51466ab068ae1f700a7a9f30d069c8157c47",
+      "detections/retinanet": "b5fd208dd2d253c693e82ad031fc1f3287b6c3a4b1652b0745ad625f0014bf29"
+    },
+    "exit_status": 0,
+    "finished_utc": "2026-11-16T04:40:20+00:00"
+  },
+  {
+    "stage": "make evaluate",
+    "command": [
+      "python -m dbtw.evaluate"
+    ],
+    "seed": 20250301,
+    "git_commit": "d3335da37c86bb365e47c806333cfb8937ac85eb",
+    "git_clean": true,
+    "image_id": "945e790d481a7f7ad5f5ff60c49c41d7662e9983391ec216875f97d7698ab49a",
+    "data_manifest": {
+      "labels.zip": {
+        "sha256": "55c0568e962703787663f34db137196e7795c624e376a883b26ab66c254a84ff",
+        "tree_sha256": "8abb205d517d35a021ae3bbc4379afe9810ba3f1bb02170fe1bc3e739b42618a"
+      }
+    },
+    "derived_files": {
+      "detections/alfnet": "07c3fc4cd70f41cbc64fc2010d18f5ae2bf8fb4cbf2f8c3997bd13413a36d328",
+      "detections/cascade_rcnn": "ab3bb721014d11a93b264e7dbba04f661af8298e24af0ff78ca182880343cd7c",
+      "detections/csp": "d7d4d9bf35c83f0bd53fa15144869b1fa3615b320c515a8b72e6b4515c86f62d",
+      "detections/faster_rcnn": "468d64c6113fe9c65ce44b33854b6f23cd1970da95a91503c6ad26b24dd1594b",
+      "detections/mgan": "f97892c1e5076315c6e2aac0563fdf5086235ecefc5216891a49282de91004fa",
+      "detections/prnet": "9df8505ecbba762fcf7a9505300bcecc7b382c8c3188787427f339e1d24a26b7",
+      "detections/retinanet": "b5fd208dd2d253c693e82ad031fc1f3287b6c3a4b1652b0745ad625f0014bf29",
+      "detections/yolox": "5b46ddc47d7bd434b26e3ce58dcb1f3cdc540910954cdd7c9ee55b7cd82511bc"
+    },
+    "exit_status": 0,
+    "finished_utc": "2026-11-16T05:10:18+00:00"
+  },
+  {
+    "stage": "make parity",
+    "command": [
+      "python -m dbtw.parity.layer1"
+    ],
+    "seed": 20250301,
+    "git_commit": "d3335da37c86bb365e47c806333cfb8937ac85eb",
+    "git_clean": true,
+    "image_id": "945e790d481a7f7ad5f5ff60c49c41d7662e9983391ec216875f97d7698ab49a",
+    "data_manifest": {
+      "labels.zip": {
+        "sha256": "55c0568e962703787663f34db137196e7795c624e376a883b26ab66c254a84ff",
+        "tree_sha256": "8abb205d517d35a021ae3bbc4379afe9810ba3f1bb02170fe1bc3e739b42618a"
+      },
+      "overall.zip": {
+        "sha256": "eda548cc5ca2ee8dc68ec6f40f58e089f7fe2ef6f4fc3400b422b16979de964d",
+        "tree_sha256": "d66ea9191c25af27ea279a693c4c3dca84e0125eb1ea1ffa6728b4e6b6876a22"
+      },
+      "authors-repo": {
+        "sha256": "",
+        "tree_sha256": "9309639cabf8465060b8dd002e55c407d13b524da2aebf46fa1ff2dbb35f1655"
+      }
+    },
+    "derived_files": {},
+    "exit_status": 1,
+    "finished_utc": "2026-11-16T05:18:48+00:00"
+  },
+  {
+    "stage": "make parity",
+    "command": [
+      "python -m dbtw.parity.layer2"
+    ],
+    "seed": null,
+    "git_commit": "d3335da37c86bb365e47c806333cfb8937ac85eb",
+    "git_clean": true,
+    "image_id": "945e790d481a7f7ad5f5ff60c49c41d7662e9983391ec216875f97d7698ab49a",
+    "data_manifest": {
+      "labels.zip": {
+        "sha256": "55c0568e962703787663f34db137196e7795c624e376a883b26ab66c254a84ff",
+        "tree_sha256": "8abb205d517d35a021ae3bbc4379afe9810ba3f1bb02170fe1bc3e739b42618a"
+      },
+      "overall.zip": {
+        "sha256": "eda548cc5ca2ee8dc68ec6f40f58e089f7fe2ef6f4fc3400b422b16979de964d",
+        "tree_sha256": "d66ea9191c25af27ea279a693c4c3dca84e0125eb1ea1ffa6728b4e6b6876a22"
+      },
+      "authors-repo": {
+        "sha256": "",
+        "tree_sha256": "9309639cabf8465060b8dd002e55c407d13b524da2aebf46fa1ff2dbb35f1655"
+      }
+    },
+    "derived_files": {
+      "detections/alfnet": "07c3fc4cd70f41cbc64fc2010d18f5ae2bf8fb4cbf2f8c3997bd13413a36d328",
+      "detections/cascade_rcnn": "ab3bb721014d11a93b264e7dbba04f661af8298e24af0ff78ca182880343cd7c",
+      "detections/csp": "d7d4d9bf35c83f0bd53fa15144869b1fa3615b320c515a8b72e6b4515c86f62d",
+      "detections/faster_rcnn": "468d64c6113fe9c65ce44b33854b6f23cd1970da95a91503c6ad26b24dd1594b",
+      "detections/mgan": "f97892c1e5076315c6e2aac0563fdf5086235ecefc5216891a49282de91004fa",
+      "detections/prnet": "9df8505ecbba762fcf7a9505300bcecc7b382c8c3188787427f339e1d24a26b7",
+      "detections/retinanet": "b5fd208dd2d253c693e82ad031fc1f3287b6c3a4b1652b0745ad625f0014bf29",
+      "detections/yolox": "5b46ddc47d7bd434b26e3ce58dcb1f3cdc540910954cdd7c9ee55b7cd82511bc"
+    },
+    "exit_status": 1,
+    "finished_utc": "2026-11-16T05:18:51+00:00"
+  },
+  {
+    "stage": "make parity",
+    "command": [
+      "python -m dbtw.parity.layer3"
+    ],
+    "seed": 20250301,
+    "git_commit": "d3335da37c86bb365e47c806333cfb8937ac85eb",
+    "git_clean": true,
+    "image_id": "945e790d481a7f7ad5f5ff60c49c41d7662e9983391ec216875f97d7698ab49a",
+    "data_manifest": {
+      "labels.zip": {
+        "sha256": "55c0568e962703787663f34db137196e7795c624e376a883b26ab66c254a84ff",
+        "tree_sha256": "8abb205d517d35a021ae3bbc4379afe9810ba3f1bb02170fe1bc3e739b42618a"
+      },
+      "overall.zip": {
+        "sha256": "eda548cc5ca2ee8dc68ec6f40f58e089f7fe2ef6f4fc3400b422b16979de964d",
+        "tree_sha256": "d66ea9191c25af27ea279a693c4c3dca84e0125eb1ea1ffa6728b4e6b6876a22"
+      },
+      "authors-repo": {
+        "sha256": "",
+        "tree_sha256": "9309639cabf8465060b8dd002e55c407d13b524da2aebf46fa1ff2dbb35f1655"
+      }
+    },
+    "derived_files": {
+      "detections/alfnet": "07c3fc4cd70f41cbc64fc2010d18f5ae2bf8fb4cbf2f8c3997bd13413a36d328",
+      "detections/cascade_rcnn": "ab3bb721014d11a93b264e7dbba04f661af8298e24af0ff78ca182880343cd7c",
+      "detections/csp": "d7d4d9bf35c83f0bd53fa15144869b1fa3615b320c515a8b72e6b4515c86f62d",
+      "detections/faster_rcnn": "468d64c6113fe9c65ce44b33854b6f23cd1970da95a91503c6ad26b24dd1594b",
+      "detections/mgan": "f97892c1e5076315c6e2aac0563fdf5086235ecefc5216891a49282de91004fa",
+      "detections/prnet": "9df8505ecbba762fcf7a9505300bcecc7b382c8c3188787427f339e1d24a26b7",
+      "detections/retinanet": "b5fd208dd2d253c693e82ad031fc1f3287b6c3a4b1652b0745ad625f0014bf29",
+      "detections/yolox": "5b46ddc47d7bd434b26e3ce58dcb1f3cdc540910954cdd7c9ee55b7cd82511bc"
+    },
+    "exit_status": 1,
+    "finished_utc": "2026-11-16T05:19:46+00:00"
+  },
+  {
+    "stage": "make report",
+    "command": [
+      "python -m dbtw.report"
+    ],
+    "seed": null,
+    "git_commit": "d3335da37c86bb365e47c806333cfb8937ac85eb",
+    "git_clean": true,
+    "image_id": "945e790d481a7f7ad5f5ff60c49c41d7662e9983391ec216875f97d7698ab49a",
+    "data_manifest": {},
+    "derived_files": {
+      "figure2.csv": "5a4436a5042f02f3b4ae2ab22c4ff3291cf9bb6b5a292a8c46c3087804ee5e81",
+      "figure3.csv": "e22d594a3affb176dd7aaef2ca2aab7f006b8ccbdd0552fcbf6ffed4c5af5b6b",
+      "figure4.csv": "793b1263ec5db38ce0884d343e7032d235865866d10685005e7b691bf54844db",
+      "layer3_end_to_end.csv": "177bb2c9a545976ff78b1f76513ba5520601ab7586a0fdb2751a7f7b9d499ac3",
+      "table10.csv": "8c4e8289f0e937fc79d5c4cd2772b74d9edd168ad5e31db44a5055de7ab4ccd7",
+      "table11.csv": "fbb4dfe3cb4f725e10d3ed52cd9cf2fedc7ad0618a436fa89bb506f22364712e",
+      "table7.csv": "40b64bfa71078881d5999e797bc13c55f43ef525d3347160618f687c8f49210c",
+      "table8.csv": "a996cc1ef2aa89590837955baf2be127d721e65365505df35bfc19870fb37de6",
+      "table9.csv": "e1f884a9727c9a56d12a50e24f2bdcfa16552fca3d9d945d9035fda8140e6c3f"
+    },
+    "exit_status": 0,
+    "finished_utc": "2026-11-16T05:19:50+00:00"
   }
 ]

@@ -1,0 +1,454 @@
+figure,check,expected,ours,matches
+fig2,gender citypersons yolox privileged pedestrians,2357,2357,1
+fig2,gender citypersons yolox privileged detected,1974,1974,1
+fig2,gender citypersons yolox unprivileged pedestrians,1822,1822,1
+fig2,gender citypersons yolox unprivileged detected,1555,1555,1
+fig2,gender citypersons retinanet privileged pedestrians,2357,2357,1
+fig2,gender citypersons retinanet privileged detected,1961,1961,1
+fig2,gender citypersons retinanet unprivileged pedestrians,1822,1822,1
+fig2,gender citypersons retinanet unprivileged detected,1536,1536,1
+fig2,gender citypersons faster_rcnn privileged pedestrians,2357,2357,1
+fig2,gender citypersons faster_rcnn privileged detected,2241,2241,1
+fig2,gender citypersons faster_rcnn unprivileged pedestrians,1822,1822,1
+fig2,gender citypersons faster_rcnn unprivileged detected,1737,1737,1
+fig2,gender citypersons cascade_rcnn privileged pedestrians,2357,2357,1
+fig2,gender citypersons cascade_rcnn privileged detected,2232,2232,1
+fig2,gender citypersons cascade_rcnn unprivileged pedestrians,1822,1822,1
+fig2,gender citypersons cascade_rcnn unprivileged detected,1735,1735,1
+fig2,gender citypersons alfnet privileged pedestrians,2357,2357,1
+fig2,gender citypersons alfnet privileged detected,2057,2057,1
+fig2,gender citypersons alfnet unprivileged pedestrians,1822,1822,1
+fig2,gender citypersons alfnet unprivileged detected,1605,1605,1
+fig2,gender citypersons csp privileged pedestrians,2357,2357,1
+fig2,gender citypersons csp privileged detected,2122,2122,1
+fig2,gender citypersons csp unprivileged pedestrians,1822,1822,1
+fig2,gender citypersons csp unprivileged detected,1672,1672,1
+fig2,gender citypersons mgan privileged pedestrians,2357,2357,1
+fig2,gender citypersons mgan privileged detected,2179,2179,1
+fig2,gender citypersons mgan unprivileged pedestrians,1822,1822,1
+fig2,gender citypersons mgan unprivileged detected,1693,1693,1
+fig2,gender citypersons prnet privileged pedestrians,2357,2357,1
+fig2,gender citypersons prnet privileged detected,2031,2031,1
+fig2,gender citypersons prnet unprivileged pedestrians,1822,1822,1
+fig2,gender citypersons prnet unprivileged detected,1592,1592,1
+fig2,gender eurocity_day yolox privileged pedestrians,1726,1726,1
+fig2,gender eurocity_day yolox privileged detected,1535,1535,1
+fig2,gender eurocity_day yolox unprivileged pedestrians,1646,1646,1
+fig2,gender eurocity_day yolox unprivileged detected,1470,1470,1
+fig2,gender eurocity_day retinanet privileged pedestrians,1726,1726,1
+fig2,gender eurocity_day retinanet privileged detected,1544,1544,1
+fig2,gender eurocity_day retinanet unprivileged pedestrians,1646,1646,1
+fig2,gender eurocity_day retinanet unprivileged detected,1427,1427,1
+fig2,gender eurocity_day faster_rcnn privileged pedestrians,1726,1726,1
+fig2,gender eurocity_day faster_rcnn privileged detected,1665,1665,1
+fig2,gender eurocity_day faster_rcnn unprivileged pedestrians,1646,1646,1
+fig2,gender eurocity_day faster_rcnn unprivileged detected,1584,1584,1
+fig2,gender eurocity_day cascade_rcnn privileged pedestrians,1726,1726,1
+fig2,gender eurocity_day cascade_rcnn privileged detected,1674,1674,1
+fig2,gender eurocity_day cascade_rcnn unprivileged pedestrians,1646,1646,1
+fig2,gender eurocity_day cascade_rcnn unprivileged detected,1585,1585,1
+fig2,gender eurocity_day alfnet privileged pedestrians,1726,1726,1
+fig2,gender eurocity_day alfnet privileged detected,1347,1347,1
+fig2,gender eurocity_day alfnet unprivileged pedestrians,1646,1646,1
+fig2,gender eurocity_day alfnet unprivileged detected,1321,1321,1
+fig2,gender eurocity_day csp privileged pedestrians,1726,1726,1
+fig2,gender eurocity_day csp privileged detected,1405,1405,1
+fig2,gender eurocity_day csp unprivileged pedestrians,1646,1646,1
+fig2,gender eurocity_day csp unprivileged detected,1325,1325,1
+fig2,gender eurocity_day mgan privileged pedestrians,1726,1726,1
+fig2,gender eurocity_day mgan privileged detected,1426,1426,1
+fig2,gender eurocity_day mgan unprivileged pedestrians,1646,1646,1
+fig2,gender eurocity_day mgan unprivileged detected,1364,1364,1
+fig2,gender eurocity_day prnet privileged pedestrians,1726,1726,1
+fig2,gender eurocity_day prnet privileged detected,1339,1339,1
+fig2,gender eurocity_day prnet unprivileged pedestrians,1646,1646,1
+fig2,gender eurocity_day prnet unprivileged detected,1288,1288,1
+fig2,gender bdd100k yolox privileged pedestrians,3457,3457,1
+fig2,gender bdd100k yolox privileged detected,3328,3328,1
+fig2,gender bdd100k yolox unprivileged pedestrians,2479,2479,1
+fig2,gender bdd100k yolox unprivileged detected,2375,2375,1
+fig2,gender bdd100k retinanet privileged pedestrians,3457,3457,1
+fig2,gender bdd100k retinanet privileged detected,3256,3256,1
+fig2,gender bdd100k retinanet unprivileged pedestrians,2479,2479,1
+fig2,gender bdd100k retinanet unprivileged detected,2278,2278,1
+fig2,gender bdd100k faster_rcnn privileged pedestrians,3457,3457,1
+fig2,gender bdd100k faster_rcnn privileged detected,3358,3358,1
+fig2,gender bdd100k faster_rcnn unprivileged pedestrians,2479,2479,1
+fig2,gender bdd100k faster_rcnn unprivileged detected,2403,2403,1
+fig2,gender bdd100k cascade_rcnn privileged pedestrians,3457,3457,1
+fig2,gender bdd100k cascade_rcnn privileged detected,3360,3360,1
+fig2,gender bdd100k cascade_rcnn unprivileged pedestrians,2479,2479,1
+fig2,gender bdd100k cascade_rcnn unprivileged detected,2403,2403,1
+fig2,gender bdd100k alfnet privileged pedestrians,3457,3457,1
+fig2,gender bdd100k alfnet privileged detected,2100,2100,1
+fig2,gender bdd100k alfnet unprivileged pedestrians,2479,2479,1
+fig2,gender bdd100k alfnet unprivileged detected,1462,1462,1
+fig2,gender bdd100k csp privileged pedestrians,3457,3457,1
+fig2,gender bdd100k csp privileged detected,1744,1744,1
+fig2,gender bdd100k csp unprivileged pedestrians,2479,2479,1
+fig2,gender bdd100k csp unprivileged detected,1216,1216,1
+fig2,gender bdd100k mgan privileged pedestrians,3457,3457,1
+fig2,gender bdd100k mgan privileged detected,1772,1772,1
+fig2,gender bdd100k mgan unprivileged pedestrians,2479,2479,1
+fig2,gender bdd100k mgan unprivileged detected,1186,1186,1
+fig2,gender bdd100k prnet privileged pedestrians,3457,3457,1
+fig2,gender bdd100k prnet privileged detected,1404,1404,1
+fig2,gender bdd100k prnet unprivileged pedestrians,2479,2479,1
+fig2,gender bdd100k prnet unprivileged detected,962,962,1
+fig2,gender eurocity_night yolox privileged pedestrians,1265,1265,1
+fig2,gender eurocity_night yolox privileged detected,1107,1107,1
+fig2,gender eurocity_night yolox unprivileged pedestrians,1318,1318,1
+fig2,gender eurocity_night yolox unprivileged detected,1102,1102,1
+fig2,gender eurocity_night retinanet privileged pedestrians,1265,1265,1
+fig2,gender eurocity_night retinanet privileged detected,1100,1100,1
+fig2,gender eurocity_night retinanet unprivileged pedestrians,1318,1318,1
+fig2,gender eurocity_night retinanet unprivileged detected,1109,1109,1
+fig2,gender eurocity_night faster_rcnn privileged pedestrians,1265,1265,1
+fig2,gender eurocity_night faster_rcnn privileged detected,1206,1206,1
+fig2,gender eurocity_night faster_rcnn unprivileged pedestrians,1318,1318,1
+fig2,gender eurocity_night faster_rcnn unprivileged detected,1241,1241,1
+fig2,gender eurocity_night cascade_rcnn privileged pedestrians,1265,1265,1
+fig2,gender eurocity_night cascade_rcnn privileged detected,1198,1198,1
+fig2,gender eurocity_night cascade_rcnn unprivileged pedestrians,1318,1318,1
+fig2,gender eurocity_night cascade_rcnn unprivileged detected,1240,1240,1
+fig2,gender eurocity_night alfnet privileged pedestrians,1265,1265,1
+fig2,gender eurocity_night alfnet privileged detected,584,584,1
+fig2,gender eurocity_night alfnet unprivileged pedestrians,1318,1318,1
+fig2,gender eurocity_night alfnet unprivileged detected,487,487,1
+fig2,gender eurocity_night csp privileged pedestrians,1265,1265,1
+fig2,gender eurocity_night csp privileged detected,585,585,1
+fig2,gender eurocity_night csp unprivileged pedestrians,1318,1318,1
+fig2,gender eurocity_night csp unprivileged detected,491,491,1
+fig2,gender eurocity_night mgan privileged pedestrians,1265,1265,1
+fig2,gender eurocity_night mgan privileged detected,808,808,1
+fig2,gender eurocity_night mgan unprivileged pedestrians,1318,1318,1
+fig2,gender eurocity_night mgan unprivileged detected,772,772,1
+fig2,gender eurocity_night prnet privileged pedestrians,1265,1265,1
+fig2,gender eurocity_night prnet privileged detected,484,484,1
+fig2,gender eurocity_night prnet unprivileged pedestrians,1318,1318,1
+fig2,gender eurocity_night prnet unprivileged detected,399,399,1
+fig3,age citypersons yolox privileged pedestrians,4568,4568,1
+fig3,age citypersons yolox privileged detected,3814,3814,1
+fig3,age citypersons yolox unprivileged pedestrians,233,233,1
+fig3,age citypersons yolox unprivileged detected,119,119,1
+fig3,age citypersons retinanet privileged pedestrians,4568,4568,1
+fig3,age citypersons retinanet privileged detected,3769,3769,1
+fig3,age citypersons retinanet unprivileged pedestrians,233,233,1
+fig3,age citypersons retinanet unprivileged detected,124,124,1
+fig3,age citypersons faster_rcnn privileged pedestrians,4568,4568,1
+fig3,age citypersons faster_rcnn privileged detected,4320,4320,1
+fig3,age citypersons faster_rcnn unprivileged pedestrians,233,233,1
+fig3,age citypersons faster_rcnn unprivileged detected,170,170,1
+fig3,age citypersons cascade_rcnn privileged pedestrians,4568,4568,1
+fig3,age citypersons cascade_rcnn privileged detected,4294,4294,1
+fig3,age citypersons cascade_rcnn unprivileged pedestrians,233,233,1
+fig3,age citypersons cascade_rcnn unprivileged detected,166,166,1
+fig3,age citypersons alfnet privileged pedestrians,4568,4568,1
+fig3,age citypersons alfnet privileged detected,3939,3939,1
+fig3,age citypersons alfnet unprivileged pedestrians,233,233,1
+fig3,age citypersons alfnet unprivileged detected,136,136,1
+fig3,age citypersons csp privileged pedestrians,4568,4568,1
+fig3,age citypersons csp privileged detected,4086,4086,1
+fig3,age citypersons csp unprivileged pedestrians,233,233,1
+fig3,age citypersons csp unprivileged detected,149,149,1
+fig3,age citypersons mgan privileged pedestrians,4568,4568,1
+fig3,age citypersons mgan privileged detected,4156,4156,1
+fig3,age citypersons mgan unprivileged pedestrians,233,233,1
+fig3,age citypersons mgan unprivileged detected,160,160,1
+fig3,age citypersons prnet privileged pedestrians,4568,4568,1
+fig3,age citypersons prnet privileged detected,3873,3873,1
+fig3,age citypersons prnet unprivileged pedestrians,233,233,1
+fig3,age citypersons prnet unprivileged detected,136,136,1
+fig3,age eurocity_day yolox privileged pedestrians,4498,4498,1
+fig3,age eurocity_day yolox privileged detected,3962,3962,1
+fig3,age eurocity_day yolox unprivileged pedestrians,100,100,1
+fig3,age eurocity_day yolox unprivileged detected,45,45,1
+fig3,age eurocity_day retinanet privileged pedestrians,4498,4498,1
+fig3,age eurocity_day retinanet privileged detected,3911,3911,1
+fig3,age eurocity_day retinanet unprivileged pedestrians,100,100,1
+fig3,age eurocity_day retinanet unprivileged detected,43,43,1
+fig3,age eurocity_day faster_rcnn privileged pedestrians,4498,4498,1
+fig3,age eurocity_day faster_rcnn privileged detected,4308,4308,1
+fig3,age eurocity_day faster_rcnn unprivileged pedestrians,100,100,1
+fig3,age eurocity_day faster_rcnn unprivileged detected,61,61,1
+fig3,age eurocity_day cascade_rcnn privileged pedestrians,4498,4498,1
+fig3,age eurocity_day cascade_rcnn privileged detected,4314,4314,1
+fig3,age eurocity_day cascade_rcnn unprivileged pedestrians,100,100,1
+fig3,age eurocity_day cascade_rcnn unprivileged detected,61,61,1
+fig3,age eurocity_day alfnet privileged pedestrians,4498,4498,1
+fig3,age eurocity_day alfnet privileged detected,3384,3384,1
+fig3,age eurocity_day alfnet unprivileged pedestrians,100,100,1
+fig3,age eurocity_day alfnet unprivileged detected,42,42,1
+fig3,age eurocity_day csp privileged pedestrians,4498,4498,1
+fig3,age eurocity_day csp privileged detected,3525,3525,1
+fig3,age eurocity_day csp unprivileged pedestrians,100,100,1
+fig3,age eurocity_day csp unprivileged detected,46,46,1
+fig3,age eurocity_day mgan privileged pedestrians,4498,4498,1
+fig3,age eurocity_day mgan privileged detected,3522,3522,1
+fig3,age eurocity_day mgan unprivileged pedestrians,100,100,1
+fig3,age eurocity_day mgan unprivileged detected,50,50,1
+fig3,age eurocity_day prnet privileged pedestrians,4498,4498,1
+fig3,age eurocity_day prnet privileged detected,3351,3351,1
+fig3,age eurocity_day prnet unprivileged pedestrians,100,100,1
+fig3,age eurocity_day prnet unprivileged detected,36,36,1
+fig3,age bdd100k yolox privileged pedestrians,6293,6293,1
+fig3,age bdd100k yolox privileged detected,5966,5966,1
+fig3,age bdd100k yolox unprivileged pedestrians,190,190,1
+fig3,age bdd100k yolox unprivileged detected,145,145,1
+fig3,age bdd100k retinanet privileged pedestrians,6293,6293,1
+fig3,age bdd100k retinanet privileged detected,5694,5694,1
+fig3,age bdd100k retinanet unprivileged pedestrians,190,190,1
+fig3,age bdd100k retinanet unprivileged detected,136,136,1
+fig3,age bdd100k faster_rcnn privileged pedestrians,6293,6293,1
+fig3,age bdd100k faster_rcnn privileged detected,5999,5999,1
+fig3,age bdd100k faster_rcnn unprivileged pedestrians,190,190,1
+fig3,age bdd100k faster_rcnn unprivileged detected,160,160,1
+fig3,age bdd100k cascade_rcnn privileged pedestrians,6293,6293,1
+fig3,age bdd100k cascade_rcnn privileged detected,6025,6025,1
+fig3,age bdd100k cascade_rcnn unprivileged pedestrians,190,190,1
+fig3,age bdd100k cascade_rcnn unprivileged detected,161,161,1
+fig3,age bdd100k alfnet privileged pedestrians,6293,6293,1
+fig3,age bdd100k alfnet privileged detected,3545,3545,1
+fig3,age bdd100k alfnet unprivileged pedestrians,190,190,1
+fig3,age bdd100k alfnet unprivileged detected,86,86,1
+fig3,age bdd100k csp privileged pedestrians,6293,6293,1
+fig3,age bdd100k csp privileged detected,2793,2793,1
+fig3,age bdd100k csp unprivileged pedestrians,190,190,1
+fig3,age bdd100k csp unprivileged detected,82,82,1
+fig3,age bdd100k mgan privileged pedestrians,6293,6293,1
+fig3,age bdd100k mgan privileged detected,2877,2877,1
+fig3,age bdd100k mgan unprivileged pedestrians,190,190,1
+fig3,age bdd100k mgan unprivileged detected,84,84,1
+fig3,age bdd100k prnet privileged pedestrians,6293,6293,1
+fig3,age bdd100k prnet privileged detected,2290,2290,1
+fig3,age bdd100k prnet unprivileged pedestrians,190,190,1
+fig3,age bdd100k prnet unprivileged detected,52,52,1
+fig3,age eurocity_night yolox privileged pedestrians,4165,4165,1
+fig3,age eurocity_night yolox privileged detected,3315,3315,1
+fig3,age eurocity_night yolox unprivileged pedestrians,68,68,1
+fig3,age eurocity_night yolox unprivileged detected,31,31,1
+fig3,age eurocity_night retinanet privileged pedestrians,4165,4165,1
+fig3,age eurocity_night retinanet privileged detected,3346,3346,1
+fig3,age eurocity_night retinanet unprivileged pedestrians,68,68,1
+fig3,age eurocity_night retinanet unprivileged detected,26,26,1
+fig3,age eurocity_night faster_rcnn privileged pedestrians,4165,4165,1
+fig3,age eurocity_night faster_rcnn privileged detected,3874,3874,1
+fig3,age eurocity_night faster_rcnn unprivileged pedestrians,68,68,1
+fig3,age eurocity_night faster_rcnn unprivileged detected,46,46,1
+fig3,age eurocity_night cascade_rcnn privileged pedestrians,4165,4165,1
+fig3,age eurocity_night cascade_rcnn privileged detected,3891,3891,1
+fig3,age eurocity_night cascade_rcnn unprivileged pedestrians,68,68,1
+fig3,age eurocity_night cascade_rcnn unprivileged detected,46,46,1
+fig3,age eurocity_night alfnet privileged pedestrians,4165,4165,1
+fig3,age eurocity_night alfnet privileged detected,1507,1507,1
+fig3,age eurocity_night alfnet unprivileged pedestrians,68,68,1
+fig3,age eurocity_night alfnet unprivileged detected,11,11,1
+fig3,age eurocity_night csp privileged pedestrians,4165,4165,1
+fig3,age eurocity_night csp privileged detected,1751,1751,1
+fig3,age eurocity_night csp unprivileged pedestrians,68,68,1
+fig3,age eurocity_night csp unprivileged detected,16,16,1
+fig3,age eurocity_night mgan privileged pedestrians,4165,4165,1
+fig3,age eurocity_night mgan privileged detected,2412,2412,1
+fig3,age eurocity_night mgan unprivileged pedestrians,68,68,1
+fig3,age eurocity_night mgan unprivileged detected,22,22,1
+fig3,age eurocity_night prnet privileged pedestrians,4165,4165,1
+fig3,age eurocity_night prnet privileged detected,1285,1285,1
+fig3,age eurocity_night prnet unprivileged pedestrians,68,68,1
+fig3,age eurocity_night prnet unprivileged detected,5,5,1
+fig2,"detectors with a significant gap in either direction, citypersons",0,0,1
+fig2,"detectors with a significant gap in either direction, eurocity_day",1,1,1
+fig2,"detectors with a significant gap against the unprivileged group, eurocity_night",7,6,0
+fig3,"detectors with a significant gap against the unprivileged group, all",30,30,1
+fig4,"adult boxes 0-50 px wide, 50-100 px high",4598,4598,1
+fig4,"adult boxes 0-50 px wide, 100-150 px high",3753,3753,1
+fig4,"adult boxes 0-50 px wide, 150-200 px high",647,647,1
+fig4,"adult boxes 0-50 px wide, 200-250 px high",75,75,1
+fig4,"adult boxes 0-50 px wide, 250-300 px high",11,11,1
+fig4,"adult boxes 0-50 px wide, 300-350 px high",6,6,1
+fig4,"adult boxes 0-50 px wide, 350-400 px high",2,2,1
+fig4,"adult boxes 0-50 px wide, 450-500 px high",1,1,1
+fig4,"adult boxes 50-100 px wide, 50-100 px high",232,232,1
+fig4,"adult boxes 50-100 px wide, 100-150 px high",1553,1553,1
+fig4,"adult boxes 50-100 px wide, 150-200 px high",2781,2781,1
+fig4,"adult boxes 50-100 px wide, 200-250 px high",1771,1771,1
+fig4,"adult boxes 50-100 px wide, 250-300 px high",693,693,1
+fig4,"adult boxes 50-100 px wide, 300-350 px high",238,238,1
+fig4,"adult boxes 50-100 px wide, 350-400 px high",66,66,1
+fig4,"adult boxes 50-100 px wide, 400-450 px high",17,17,1
+fig4,"adult boxes 50-100 px wide, 450-500 px high",9,9,1
+fig4,"adult boxes 50-100 px wide, 500-550 px high",2,2,1
+fig4,"adult boxes 50-100 px wide, 550-600 px high",1,1,1
+fig4,"adult boxes 100-150 px wide, 50-100 px high",1,1,1
+fig4,"adult boxes 100-150 px wide, 100-150 px high",29,29,1
+fig4,"adult boxes 100-150 px wide, 150-200 px high",126,126,1
+fig4,"adult boxes 100-150 px wide, 200-250 px high",403,403,1
+fig4,"adult boxes 100-150 px wide, 250-300 px high",536,536,1
+fig4,"adult boxes 100-150 px wide, 300-350 px high",412,412,1
+fig4,"adult boxes 100-150 px wide, 350-400 px high",259,259,1
+fig4,"adult boxes 100-150 px wide, 400-450 px high",130,130,1
+fig4,"adult boxes 100-150 px wide, 450-500 px high",38,38,1
+fig4,"adult boxes 100-150 px wide, 500-550 px high",28,28,1
+fig4,"adult boxes 100-150 px wide, 550-600 px high",6,6,1
+fig4,"adult boxes 100-150 px wide, 600-650 px high",3,3,1
+fig4,"adult boxes 100-150 px wide, 650-700 px high",1,1,1
+fig4,"adult boxes 150-200 px wide, 100-150 px high",3,3,1
+fig4,"adult boxes 150-200 px wide, 150-200 px high",3,3,1
+fig4,"adult boxes 150-200 px wide, 200-250 px high",26,26,1
+fig4,"adult boxes 150-200 px wide, 250-300 px high",95,95,1
+fig4,"adult boxes 150-200 px wide, 300-350 px high",160,160,1
+fig4,"adult boxes 150-200 px wide, 350-400 px high",141,141,1
+fig4,"adult boxes 150-200 px wide, 400-450 px high",117,117,1
+fig4,"adult boxes 150-200 px wide, 450-500 px high",91,91,1
+fig4,"adult boxes 150-200 px wide, 500-550 px high",48,48,1
+fig4,"adult boxes 150-200 px wide, 550-600 px high",20,20,1
+fig4,"adult boxes 150-200 px wide, 600-650 px high",6,6,1
+fig4,"adult boxes 150-200 px wide, 650-700 px high",6,6,1
+fig4,"adult boxes 150-200 px wide, 700-750 px high",1,1,1
+fig4,"adult boxes 200-250 px wide, 250-300 px high",2,2,1
+fig4,"adult boxes 200-250 px wide, 300-350 px high",16,16,1
+fig4,"adult boxes 200-250 px wide, 350-400 px high",42,42,1
+fig4,"adult boxes 200-250 px wide, 400-450 px high",43,43,1
+fig4,"adult boxes 200-250 px wide, 450-500 px high",36,36,1
+fig4,"adult boxes 200-250 px wide, 500-550 px high",29,29,1
+fig4,"adult boxes 200-250 px wide, 550-600 px high",18,18,1
+fig4,"adult boxes 200-250 px wide, 600-650 px high",14,14,1
+fig4,"adult boxes 200-250 px wide, 650-700 px high",7,7,1
+fig4,"adult boxes 200-250 px wide, 700-750 px high",3,3,1
+fig4,"adult boxes 250-300 px wide, 250-300 px high",1,1,1
+fig4,"adult boxes 250-300 px wide, 350-400 px high",4,4,1
+fig4,"adult boxes 250-300 px wide, 400-450 px high",15,15,1
+fig4,"adult boxes 250-300 px wide, 450-500 px high",19,19,1
+fig4,"adult boxes 250-300 px wide, 500-550 px high",23,23,1
+fig4,"adult boxes 250-300 px wide, 550-600 px high",17,17,1
+fig4,"adult boxes 250-300 px wide, 600-650 px high",13,13,1
+fig4,"adult boxes 250-300 px wide, 650-700 px high",4,4,1
+fig4,"adult boxes 250-300 px wide, 700-750 px high",4,4,1
+fig4,"adult boxes 250-300 px wide, 750-800 px high",3,3,1
+fig4,"adult boxes 250-300 px wide, 800-850 px high",1,1,1
+fig4,"adult boxes 300-350 px wide, 100-150 px high",1,1,1
+fig4,"adult boxes 300-350 px wide, 350-400 px high",3,3,1
+fig4,"adult boxes 300-350 px wide, 450-500 px high",4,4,1
+fig4,"adult boxes 300-350 px wide, 500-550 px high",9,9,1
+fig4,"adult boxes 300-350 px wide, 550-600 px high",3,3,1
+fig4,"adult boxes 300-350 px wide, 600-650 px high",13,13,1
+fig4,"adult boxes 300-350 px wide, 650-700 px high",4,4,1
+fig4,"adult boxes 300-350 px wide, 700-750 px high",2,2,1
+fig4,"adult boxes 300-350 px wide, 750-800 px high",2,2,1
+fig4,"adult boxes 300-350 px wide, 800-850 px high",1,1,1
+fig4,"adult boxes 350-400 px wide, 200-250 px high",1,1,1
+fig4,"adult boxes 350-400 px wide, 400-450 px high",1,1,1
+fig4,"adult boxes 350-400 px wide, 500-550 px high",4,4,1
+fig4,"adult boxes 350-400 px wide, 600-650 px high",1,1,1
+fig4,"adult boxes 350-400 px wide, 650-700 px high",3,3,1
+fig4,"adult boxes 350-400 px wide, 700-750 px high",5,5,1
+fig4,"adult boxes 350-400 px wide, 800-850 px high",3,3,1
+fig4,"adult boxes 400-450 px wide, 500-550 px high",1,1,1
+fig4,"adult boxes 400-450 px wide, 650-700 px high",1,1,1
+fig4,"adult boxes 400-450 px wide, 700-750 px high",1,1,1
+fig4,"adult boxes 400-450 px wide, 750-800 px high",1,1,1
+fig4,"adult boxes 500-550 px wide, 900-950 px high",1,1,1
+fig4,"child boxes 0-50 px wide, 0-50 px high",69,69,1
+fig4,"child boxes 0-50 px wide, 50-100 px high",242,242,1
+fig4,"child boxes 0-50 px wide, 100-150 px high",73,73,1
+fig4,"child boxes 0-50 px wide, 150-200 px high",13,13,1
+fig4,"child boxes 0-50 px wide, 200-250 px high",1,1,1
+fig4,"child boxes 50-100 px wide, 0-50 px high",1,1,1
+fig4,"child boxes 50-100 px wide, 50-100 px high",11,11,1
+fig4,"child boxes 50-100 px wide, 100-150 px high",45,45,1
+fig4,"child boxes 50-100 px wide, 150-200 px high",58,58,1
+fig4,"child boxes 50-100 px wide, 200-250 px high",24,24,1
+fig4,"child boxes 50-100 px wide, 250-300 px high",9,9,1
+fig4,"child boxes 50-100 px wide, 300-350 px high",2,2,1
+fig4,"child boxes 100-150 px wide, 50-100 px high",1,1,1
+fig4,"child boxes 100-150 px wide, 100-150 px high",4,4,1
+fig4,"child boxes 100-150 px wide, 150-200 px high",6,6,1
+fig4,"child boxes 100-150 px wide, 200-250 px high",7,7,1
+fig4,"child boxes 100-150 px wide, 250-300 px high",4,4,1
+fig4,"child boxes 100-150 px wide, 300-350 px high",3,3,1
+fig4,"child boxes 100-150 px wide, 350-400 px high",3,3,1
+fig4,"child boxes 100-150 px wide, 400-450 px high",1,1,1
+fig4,"child boxes 150-200 px wide, 150-200 px high",1,1,1
+fig4,"child boxes 150-200 px wide, 200-250 px high",1,1,1
+fig4,"child boxes 150-200 px wide, 250-300 px high",1,1,1
+fig4,"child boxes 150-200 px wide, 300-350 px high",4,4,1
+fig4,"child boxes 150-200 px wide, 350-400 px high",2,2,1
+fig4,"child boxes 150-200 px wide, 450-500 px high",1,1,1
+fig4,"child boxes 150-200 px wide, 550-600 px high",1,1,1
+fig4,"child boxes 200-250 px wide, 450-500 px high",1,1,1
+fig4,"child boxes 200-250 px wide, 500-550 px high",2,2,1
+fig4,"detected boxes 0-50 px wide, 50-100 px high",1665,1666,0
+fig4,"detected boxes 0-50 px wide, 100-150 px high",1755,1755,1
+fig4,"detected boxes 0-50 px wide, 150-200 px high",220,220,1
+fig4,"detected boxes 0-50 px wide, 200-250 px high",5,5,1
+fig4,"detected boxes 50-100 px wide, 50-100 px high",22,22,1
+fig4,"detected boxes 50-100 px wide, 100-150 px high",722,722,1
+fig4,"detected boxes 50-100 px wide, 150-200 px high",1452,1452,1
+fig4,"detected boxes 50-100 px wide, 200-250 px high",845,845,1
+fig4,"detected boxes 50-100 px wide, 250-300 px high",303,303,1
+fig4,"detected boxes 50-100 px wide, 300-350 px high",84,84,1
+fig4,"detected boxes 50-100 px wide, 350-400 px high",15,15,1
+fig4,"detected boxes 50-100 px wide, 400-450 px high",2,2,1
+fig4,"detected boxes 100-150 px wide, 150-200 px high",27,27,1
+fig4,"detected boxes 100-150 px wide, 200-250 px high",140,140,1
+fig4,"detected boxes 100-150 px wide, 250-300 px high",250,250,1
+fig4,"detected boxes 100-150 px wide, 300-350 px high",198,198,1
+fig4,"detected boxes 100-150 px wide, 350-400 px high",124,124,1
+fig4,"detected boxes 100-150 px wide, 400-450 px high",49,49,1
+fig4,"detected boxes 100-150 px wide, 450-500 px high",12,12,1
+fig4,"detected boxes 100-150 px wide, 500-550 px high",5,5,1
+fig4,"detected boxes 100-150 px wide, 550-600 px high",2,2,1
+fig4,"detected boxes 150-200 px wide, 200-250 px high",2,2,1
+fig4,"detected boxes 150-200 px wide, 250-300 px high",29,29,1
+fig4,"detected boxes 150-200 px wide, 300-350 px high",51,51,1
+fig4,"detected boxes 150-200 px wide, 350-400 px high",54,54,1
+fig4,"detected boxes 150-200 px wide, 400-450 px high",50,50,1
+fig4,"detected boxes 150-200 px wide, 450-500 px high",40,40,1
+fig4,"detected boxes 150-200 px wide, 500-550 px high",15,15,1
+fig4,"detected boxes 150-200 px wide, 550-600 px high",8,8,1
+fig4,"detected boxes 150-200 px wide, 600-650 px high",4,4,1
+fig4,"detected boxes 200-250 px wide, 300-350 px high",3,3,1
+fig4,"detected boxes 200-250 px wide, 350-400 px high",8,8,1
+fig4,"detected boxes 200-250 px wide, 400-450 px high",15,15,1
+fig4,"detected boxes 200-250 px wide, 450-500 px high",14,14,1
+fig4,"detected boxes 200-250 px wide, 500-550 px high",8,8,1
+fig4,"detected boxes 200-250 px wide, 550-600 px high",6,6,1
+fig4,"detected boxes 200-250 px wide, 600-650 px high",1,1,1
+fig4,"detected boxes 200-250 px wide, 650-700 px high",2,2,1
+fig4,"detected boxes 250-300 px wide, 400-450 px high",3,3,1
+fig4,"detected boxes 250-300 px wide, 450-500 px high",7,7,1
+fig4,"detected boxes 250-300 px wide, 500-550 px high",6,6,1
+fig4,"detected boxes 250-300 px wide, 550-600 px high",2,2,1
+fig4,"detected boxes 250-300 px wide, 600-650 px high",3,3,1
+fig4,"detected boxes 300-350 px wide, 500-550 px high",1,1,1
+fig4,"detected boxes 300-350 px wide, 600-650 px high",1,1,1
+fig4,"detected boxes 300-350 px wide, 700-750 px high",1,1,1
+fig4,"detected boxes 350-400 px wide, 500-550 px high",1,1,1
+fig4,"undetected boxes 0-50 px wide, 0-50 px high",41,41,1
+fig4,"undetected boxes 0-50 px wide, 50-100 px high",212,212,1
+fig4,"undetected boxes 0-50 px wide, 100-150 px high",94,94,1
+fig4,"undetected boxes 0-50 px wide, 150-200 px high",20,20,1
+fig4,"undetected boxes 0-50 px wide, 200-250 px high",6,6,1
+fig4,"undetected boxes 50-100 px wide, 50-100 px high",16,16,1
+fig4,"undetected boxes 50-100 px wide, 100-150 px high",22,22,1
+fig4,"undetected boxes 50-100 px wide, 150-200 px high",27,27,1
+fig4,"undetected boxes 50-100 px wide, 200-250 px high",16,16,1
+fig4,"undetected boxes 50-100 px wide, 250-300 px high",9,9,1
+fig4,"undetected boxes 50-100 px wide, 300-350 px high",4,4,1
+fig4,"undetected boxes 100-150 px wide, 50-100 px high",1,1,1
+fig4,"undetected boxes 100-150 px wide, 100-150 px high",2,2,1
+fig4,"undetected boxes 100-150 px wide, 150-200 px high",4,4,1
+fig4,"undetected boxes 100-150 px wide, 200-250 px high",6,6,1
+fig4,"undetected boxes 100-150 px wide, 250-300 px high",1,1,1
+fig4,"undetected boxes 100-150 px wide, 300-350 px high",2,2,1
+fig4,"undetected boxes 100-150 px wide, 400-450 px high",1,1,1
+fig4,"undetected boxes 100-150 px wide, 500-550 px high",1,1,1
+fig4,"detected pedestrians, citypersons",3122,3122,1
+fig4,"detected pedestrians, eurocity_day",2698,2699,0
+fig4,"detected pedestrians, eurocity_night",865,865,1
+fig4,"detected pedestrians, bdd100k",1547,1547,1
+fig4,"undetected pedestrians, citypersons",89,89,1
+fig4,"undetected pedestrians, eurocity_day",92,92,1
+fig4,"undetected pedestrians, eurocity_night",173,173,1
+fig4,"undetected pedestrians, bdd100k",131,131,1
+fig4,child boxes wider than 200 px or higher than 400 px,6,6,1
+fig4,undetected boxes wider than 200 px or higher than 400 px,2,2,1
