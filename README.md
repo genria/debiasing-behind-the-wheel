@@ -17,6 +17,8 @@ on the host. On the host you only build the image and start the container.
 - Linux, or Windows with WSL2. Development used WSL2 with an NVIDIA GPU of compute capability 12.0
 - [podman](https://podman.io/) (rootless) and make
 - An NVIDIA driver whose CUDA version is 13.2 or newer. The image uses PyTorch built for CUDA 13.2
+- About 40 GB free for the data directory: the inputs, their extracted contents, the converted checkpoints and the
+  detections of all eight detectors take 36 GB
 - The [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/), with a
   current CDI spec. Check it with `nvidia-ctk cdi list`, which lists `nvidia.com/gpu=all`
 
@@ -33,8 +35,8 @@ bring their own CUDA runtime.
 
 ### Build the image and start the container
 
-Choose a directory on the host for the data, outside this repository, and set `HOST_DATA_DIR` to it, for example in
-`.envrc`:
+Clone this repository and work from its root. Choose a directory on the host for the data, outside this repository,
+and set `HOST_DATA_DIR` to it, for example in `.envrc`:
 
 ```bash
 export HOST_DATA_DIR=/path/to/data
@@ -138,7 +140,8 @@ Every step runs inside the container, one `make` target at a time.
 3. `make detect` runs the eight ported detectors on the test images and writes their detections.
 4. `make evaluate` scores our detections with the paper's protocol and writes the metric tables to `results/tables/`.
 5. `make parity` runs the parity checks against the paper and the authors' detections, and writes their tables to
-   `results/parity/`.
+   `results/parity/`. It exits with status 1 on the known failures listed under "Parity with the paper"; any other
+   failing test is new.
 6. `make report` draws the figures from the committed tables into `results/figures/`.
 
 Each of these runs appends one entry to `results/run_manifest.json`: the stage and its command line, its seed, the git
@@ -334,6 +337,10 @@ uv run python -m dbtw.detection --out-dir "$DATA_DIR/method/detections" \
 uv run python -m dbtw.evaluate --detections-root "$DATA_DIR/method/detections" --out-dir "$DATA_DIR/method/tables" \
   --run-manifest "$DATA_DIR/method/run_manifest.json"
 ```
+
+Evaluation reads the detections of all eight detectors. A method applied to some of them (`--detector NAME`, repeatable)
+starts from a copy of the baseline's detections, `cp -r "$DATA_DIR/detections" "$DATA_DIR/method/detections"`, and
+overwrites only its own detectors' folders.
 
 Then compare `$DATA_DIR/method/tables/` with the committed baseline tables in `results/tables/`.
 
