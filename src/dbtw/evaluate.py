@@ -84,6 +84,11 @@ def percent(fraction: float) -> str:
     return as_printed_percent(fraction)
 
 
+def count_text(count: float) -> str:
+    """A count as written: an integer without decimals; an Average row's mean of eight counts exactly (k / 8)."""
+    return f"{count:.3f}".rstrip("0").rstrip(".")
+
+
 def p_text(p: float) -> str:
     """A p-value with four significant digits; empty when there is no test."""
     return "" if math.isnan(p) else f"{p:.4g}"
@@ -107,10 +112,10 @@ def table_lines(rows: list[TableRow]) -> list[dict[str, str]]:
                 "attribute": row.attribute,
                 "scenario": row.scenario,
                 "detector": row.detector,
-                "detected_privileged": f"{detected[0]:g}",
-                "total_privileged": f"{total[0]:g}",
-                "detected_unprivileged": f"{detected[1]:g}",
-                "total_unprivileged": f"{total[1]:g}",
+                "detected_privileged": count_text(detected[0]),
+                "total_privileged": count_text(total[0]),
+                "detected_unprivileged": count_text(detected[1]),
+                "total_unprivileged": count_text(total[1]),
                 "mr_privileged": percent(result.miss_rate[0]),
                 "mr_unprivileged": percent(result.miss_rate[1]),
                 "eod": percent(result.eod),

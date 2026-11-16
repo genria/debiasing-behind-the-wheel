@@ -191,6 +191,7 @@ def main(argv: list[str]) -> int:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     detectors: list[str] = args.detector or list(PORTED)
     status = 0
+    processed: list[str] = []
     for name in detectors:
         try:
             detector = load_detector(name, weights_dir / f"{name}.pt", device)
@@ -203,8 +204,10 @@ def main(argv: list[str]) -> int:
             print(f"Detection failed for {name}: {e}", file=sys.stderr)
             status = 1
             break
-    derived = {f"converted/{name}.pt": weights_dir / f"{name}.pt" for name in detectors}
-    derived |= {f"detections/{name}": out_root / name for name in detectors}
+        processed.append(name)
+    # Only the detectors this run finished: another detector's folder may come from an older run.
+    derived = {f"converted/{name}.pt": weights_dir / f"{name}.pt" for name in processed}
+    derived |= {f"detections/{name}": out_root / name for name in processed}
     finish_run(run, status, data_manifest_hashes("make detect"), derived, args.run_manifest)
     return status
 

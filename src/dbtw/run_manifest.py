@@ -7,7 +7,7 @@ list:
 - `stage` and `command`: the entry point and its arguments
 - `seed`: the seed the stage uses, or null when it draws no random numbers
 - `git_commit` and `git_clean`: the commit the code ran from, and whether the working tree held no other change
-  (the manifest file itself does not count)
+  (files under `results/`, which the targets regenerate, do not count)
 - `image_id`: the ID of the container image, which `make container` passes in as `DBTW_IMAGE_ID`; a run refuses to
   start without it
 - `data_manifest`: for each `data_manifest.csv` row the stage reads (its `used_by` column), the expected hashes,
@@ -66,7 +66,7 @@ def image_id() -> str:
 
 
 def git_state(manifest: Path) -> tuple[str, bool]:
-    """The current commit, and whether the working tree is clean apart from `manifest`.
+    """The current commit, and whether the working tree is clean apart from `manifest`'s folder, the results.
 
     Raises:
         RunManifestError: git fails, for example outside a repository.
@@ -79,8 +79,12 @@ def git_state(manifest: Path) -> tuple[str, bool]:
         ).stdout
     except (OSError, subprocess.CalledProcessError) as e:
         raise RunManifestError(f"Cannot read the git state: {e}") from e
-    # Each porcelain line is "XY path", the path relative to the repository's top level.
-    changed = [line for line in status.splitlines() if (Path(top.strip()) / line[3:]).resolve() != manifest.resolve()]
+    # Each porcelain line is "XY path", the path relative to the repository's top level. The results the targets
+    # regenerate sit beside the manifest; a change there is output, not a change to the code that ran.
+    results = manifest.resolve().parent
+    changed = [
+        line for line in status.splitlines() if not (Path(top.strip()) / line[3:]).resolve().is_relative_to(results)
+    ]
     return commit.strip(), not changed
 
 

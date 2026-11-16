@@ -140,8 +140,8 @@ Every step runs inside the container, one `make` target at a time.
    `results/parity/`.
 
 Each of these runs appends one entry to `results/run_manifest.json`: the stage and its command line, its seed, the git
-commit and whether the working tree held other changes, the container image's ID, the expected hashes of the
-`data_manifest.csv` inputs it reads (which `make data` verifies), and the SHA-256 of each converted checkpoint or
+commit and whether the working tree held changes outside `results/`, the container image's ID, the expected hashes of
+the `data_manifest.csv` inputs it reads (which `make data` verifies), and the SHA-256 of each converted checkpoint or
 detection folder it reads or writes. A run refuses to start in a container without `DBTW_IMAGE_ID`; recreate it with
 `make container`.
 
@@ -215,9 +215,10 @@ port, RetinaNet, before the others were judged.
 Layer 3 scores our detections as `make evaluate` does and compares every printed MR and EOD of Tables 7–11 with
 ours. A group's MR passes when it differs from the paper's by at most 5 pedestrians of that group, plus half the
 paper's last printed digit; an EOD by the sum of its two groups' allowances. In Table 11 the paper's adult values must
-lie within our range of draws widened by the same allowance. This tolerance was fixed on the six detectors that pass
-layer 2 before ALFNet and PRNet were judged. Each line says whether the same cell passes layer 1 and whether its
-detector passes layer 2, so a failure an earlier layer explains is told apart from a new one. Beside the paper's
+lie within our range of draws widened by the same allowance. The allowance runs from about 0.03 points on the
+largest groups to 26 points on the EOD of the 20 rainy-day children, so the smallest scenario groups are only loosely
+constrained. This tolerance was fixed on the six detectors that pass layer 2 before ALFNet and PRNet were judged.
+Each line says whether the same cell passes layer 1 and whether its detector passes layer 2, so a failure an earlier layer explains is told apart from a new one. Beside the paper's
 "Average" row, the mean of the detectors that pass layer 2 is compared with the mean of the paper's values for the
 same detectors.
 

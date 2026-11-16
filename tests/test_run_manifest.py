@@ -88,16 +88,17 @@ def git(repo: Path, *args: str) -> None:
     subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args], check=True)
 
 
-def test_the_tree_is_clean_apart_from_the_run_manifest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A changed run manifest leaves the tree clean; any other change makes it dirty."""
+def test_the_tree_is_clean_apart_from_the_results(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Changes under results/ (the manifest, regenerated tables) leave the tree clean; any other change does not."""
     git(tmp_path, "init", "--quiet")
     (tmp_path / "code.py").write_text("x = 1\n")
     git(tmp_path, "add", "code.py")
     git(tmp_path, "commit", "--quiet", "-m", "start")
     monkeypatch.chdir(tmp_path)
     recorded = Path("results/run_manifest.json")
-    recorded.parent.mkdir()
+    (tmp_path / "results" / "tables").mkdir(parents=True)
     recorded.write_text("[]\n")
+    (tmp_path / "results" / "tables" / "table7.csv").write_text("table\n")
     commit, clean = run_manifest.git_state(recorded)
     assert len(commit) == 40 and clean
     (tmp_path / "code.py").write_text("x = 2\n")

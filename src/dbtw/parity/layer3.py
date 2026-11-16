@@ -12,9 +12,9 @@ Steps:
    most `MAX_PEDESTRIAN_DIFFERENCE` pedestrians of that group, plus half the paper's last printed digit; an EOD by
    the sum of its two groups' allowances. In Table 11 the paper's adult MR and EOD must lie within the range of our
    draws widened by the same allowance; the child MR, which subsampling does not change, is compared directly.
-3. Beside the paper's Average row, compare the mean of our detectors that pass layer 2 with the mean of the paper's
-   values for the same detectors, under the same allowance (`average_layer2_passing`, ours). It shows whether the
-   detectors that reproduce the authors' detections also reproduce the paper's averages.
+3. Beside the paper's Average row, compare the mean of our detectors that pass layer 2 (when any does) with the mean
+   of the paper's values for the same detectors, under the same allowance (`average_layer2_passing`, ours). It shows
+   whether the detectors that reproduce the authors' detections also reproduce the paper's averages.
 4. Mark each line with whether the same cell passes layer 1 and whether its detector passes layer 2, read from
    their tables in the parity folder, so a failure an earlier layer explains is told apart from one that starts in
    this layer.
@@ -181,6 +181,9 @@ def mark_earlier_layers(lines: list[dict[str, str]], parity_dir: Path) -> None:
     layer2 = {
         c["detector"]: c["passes"] == "1" for c in read_csv(parity_dir / "layer2_ports.csv") if c["dataset"] == "all"
     }
+    missing = [d for d in DETECTORS if d not in layer2]
+    if missing:
+        raise ValueError(f"layer2_ports.csv has no verdict for {missing}; run layer 2 on every detector")
     layer2["average"] = all(layer2[d] for d in DETECTORS)
     layer2[PASSING_AVERAGE] = True
     for entry in lines:
@@ -224,10 +227,11 @@ def score_and_compare(labels_root: Path, detections_root: Path, parity_dir: Path
             if c["dataset"] == "all" and c["passes"] == "1"
         ]
         lines = compare_tables(tables, rows)
-        lines += passing_averages(tables, rows, passing)
+        if passing:
+            lines += passing_averages(tables, rows, passing)
         lines += compare_sensitivity([c for c in cells if c.table == "11"], sensitivity, rows)
         mark_earlier_layers(lines, parity_dir)
-    except OSError as e:
+    except (OSError, ValueError) as e:
         print(f"Cannot read an earlier layer's table (run the layers in order): {e}", file=sys.stderr)
         return 1
     write_csv(parity_dir / "layer3_end_to_end.csv", lines)

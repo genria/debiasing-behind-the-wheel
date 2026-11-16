@@ -86,3 +86,35 @@ def test_failures_are_attributed_to_the_earlier_layers(tmp_path: Path) -> None:
     assert summaries[0].endswith("0 on a detector failing layer 2, 1 on a cell failing layer 1, 0 on neither")
     assert summaries[1].endswith("1 on a detector failing layer 2, 0 on a cell failing layer 1, 0 on neither")
     assert summaries[2].endswith("0 on a detector failing layer 2, 0 on a cell failing layer 1, 1 on neither")
+
+
+def test_the_passing_detectors_mean_is_compared_with_the_papers_mean_for_them() -> None:
+    """The mean of the passing detectors, ours against the paper's, under one group's allowance.
+
+    Ours 10 % and 20 % average 15 %; the paper's 10.00 and 21.00 average 15.50, 0.50 points away: inside the
+    0.505-point allowance of 1,000 adults. With the paper at 21.02 the means are 0.51 points apart: outside.
+    """
+    second = TableRow("7", "age", "all", "csp", group_result(GroupCounts((800.0, 80.0), (200.0, 20.0))), ())
+    paper = [
+        cell("mr_privileged", "10.00"),
+        cell("mr_privileged", "21.00", detector="csp"),
+        cell("mr_privileged", "99.00", detector="average"),
+    ]
+    (inside,) = layer3.passing_averages(paper, [ROW, second], ["yolox", "csp"])
+    assert inside["detector"] == layer3.PASSING_AVERAGE and inside["ours_percent"] == "15.00"
+    assert (inside["paper_percent"], inside["passes"]) == ("15.5000", "1")
+    paper[1] = cell("mr_privileged", "21.02", detector="csp")
+    (outside,) = layer3.passing_averages(paper, [ROW, second], ["yolox", "csp"])
+    assert outside["passes"] == "0"
+
+
+def test_a_table11_eod_widens_by_both_groups_allowances() -> None:
+    """At 20 % of 1,000 adults and 100 children the EOD allows 5/200 + 5/100 plus half a printed digit: 7.505 points."""
+    draws = SensitivityRow("yolox", 0.2, 0.2, 0.08, 0.12, -0.12, -0.08, 0.0)
+    cells = [
+        PaperCell("11", "age", "adult20", "yolox", "eod", "-19.50", False),  # 7.50 below the range
+        PaperCell("11", "age", "adult20", "yolox", "eod", "-19.51", False),
+    ]
+    lines = layer3.compare_sensitivity(cells, [draws], [ROW])
+    assert lines[0]["allowed_percent"] == "7.5050"
+    assert [line["passes"] for line in lines] == ["1", "0"]

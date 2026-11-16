@@ -89,3 +89,10 @@ def test_holm_families_are_the_tables() -> None:
     assert [line["p_holm"] for line in lines] == [line["p_value"] for line in lines]
     doubled = evaluate.table_lines([rows[0], TableRow("7", "gender", "all", "yolox", result, ())])
     assert float(doubled[0]["p_holm"]) == pytest.approx(2 * result.p_value, rel=1e-3)
+
+
+def test_an_average_count_is_written_exactly() -> None:
+    """A mean of eight counts keeps its three decimals; a whole count has none."""
+    assert evaluate.count_text(7108.125) == "7108.125"
+    assert evaluate.count_text(12345.5) == "12345.5"
+    assert evaluate.count_text(20.0) == "20"
