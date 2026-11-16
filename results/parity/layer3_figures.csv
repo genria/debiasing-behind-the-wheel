@@ -191,8 +191,8 @@ fig3,age,eurocity_night,mgan,eod,-25.56,-25.56,0.0000,7.4780,1,1
 fig3,age,eurocity_night,prnet,mr_privileged,69.15,69.15,0.0000,0.1250,1,0
 fig3,age,eurocity_night,prnet,mr_unprivileged,92.65,92.65,0.0000,7.3579,1,0
 fig3,age,eurocity_night,prnet,eod,-23.50,-23.50,0.0000,7.4780,1,0
-fig4,,,,child boxes wider than 200 px or higher than 400 px,6,6,,,1,
-fig4,,,,undetected boxes wider than 200 px or higher than 400 px,2,2,,,1,
+fig4,,,,child boxes wider than 200 px or higher than 400 px,1 to 9,1 to 9,,,1,
+fig4,,,,undetected boxes wider than 200 px or higher than 400 px,1 to 9,1 to 9,,,1,
 fig2,,,,"detectors with a significant gap in either direction, citypersons",0,0,,,,
 fig2,,,,"detectors with a significant gap in either direction, eurocity_day",1,1,,,,
 fig2,,,,"detectors with a significant gap against the unprivileged group, eurocity_night",7,6,,,,

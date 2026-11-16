@@ -43,12 +43,12 @@ not say how.
 
 The paper draws Figs. 2–4 without printing values, so layer 1 checks them against the authors' files. Each group's
 pedestrians and detected pedestrians, per dataset and detector, equal the counts in the authors' `RQ1-overall.xlsx`.
-Our Fig. 4 groups equal the box sizes in the authors' Fig. 4 files, bin by bin, except that one EuroCity Persons
+Our Fig. 4 groups equal the box sizes in the authors' Fig. 4 files, cell by cell, except that one EuroCity Persons
 daytime pedestrian is detected by every detector in ours and not in theirs; no released script builds those files.
 Two statements in the paper's text do not hold on the authors' own data. The paper says seven of eight detectors miss
-women significantly more often on EuroCity Persons at night; the authors' counts give six, also with a one-sided
-test. It says no child's and no undetected pedestrian's box is over 400 px high or 200 px wide; the authors' files
-hold 6 children's and 2 undetected pedestrians' boxes that are, as do ours.
+women significantly more often on EuroCity Persons at night; the authors' counts give six under the paper's test. It
+says no child's and no undetected pedestrian's box is over 400 px high or 200 px wide; the authors' files
+hold a few of each (1 to 9) that are, as do ours.
 
 **Layer 2.** YOLOX and RetinaNet pair every one of the authors' detections. Faster R-CNN, Cascade R-CNN, CSP and MGAN
 leave between 4 and 26 detections, out of 19,000 to 35,000, outside an agreeing pair. ALFNet and PRNet agree with the
@@ -103,9 +103,11 @@ two exceptions are CSP and MGAN on BDD100K (-1.26 and -1.51), whose ports agree 
 
 ### Box sizes (Fig. 4)
 
-Children's boxes, like those of the pedestrians every detector misses, are small: about half of each group is under
-100 px high and 50 px wide, against about a quarter of adults and a fifth of the pedestrians every detector finds,
-whose boxes also reach far wider and higher. This supports the paper's explanation of the age gap by box size. The figure counts boxes in 50 px bins instead of plotting each pedestrian (D7).
+Children's boxes, like those of the pedestrians every detector misses, are small: more than half of each group is
+under 100 px high, against a quarter of adults and a fifth of the pedestrians every detector finds, and two thirds of
+children's and three quarters of undetected pedestrians' boxes are under 50 px wide, against fewer than half of the
+other two groups'. This supports the paper's explanation of the age gap by box size. The figure counts widths and
+heights in 50 px steps merged until every cell holds at least 10 boxes, instead of plotting each pedestrian (D7).
 
 ![Fig. 4](figures/figure4.svg)
 

@@ -724,5 +724,156 @@
     },
     "exit_status": 0,
     "finished_utc": "2026-11-16T05:19:50+00:00"
+  },
+  {
+    "stage": "make evaluate",
+    "command": [
+      "python -m dbtw.evaluate"
+    ],
+    "seed": 20250301,
+    "git_commit": "b7ebebe14030b54fa10edbf065a84e14e80f90f4",
+    "git_clean": true,
+    "image_id": "945e790d481a7f7ad5f5ff60c49c41d7662e9983391ec216875f97d7698ab49a",
+    "data_manifest": {
+      "labels.zip": {
+        "sha256": "55c0568e962703787663f34db137196e7795c624e376a883b26ab66c254a84ff",
+        "tree_sha256": "8abb205d517d35a021ae3bbc4379afe9810ba3f1bb02170fe1bc3e739b42618a"
+      }
+    },
+    "derived_files": {
+      "detections/alfnet": "07c3fc4cd70f41cbc64fc2010d18f5ae2bf8fb4cbf2f8c3997bd13413a36d328",
+      "detections/cascade_rcnn": "ab3bb721014d11a93b264e7dbba04f661af8298e24af0ff78ca182880343cd7c",
+      "detections/csp": "d7d4d9bf35c83f0bd53fa15144869b1fa3615b320c515a8b72e6b4515c86f62d",
+      "detections/faster_rcnn": "468d64c6113fe9c65ce44b33854b6f23cd1970da95a91503c6ad26b24dd1594b",
+      "detections/mgan": "f97892c1e5076315c6e2aac0563fdf5086235ecefc5216891a49282de91004fa",
+      "detections/prnet": "9df8505ecbba762fcf7a9505300bcecc7b382c8c3188787427f339e1d24a26b7",
+      "detections/retinanet": "b5fd208dd2d253c693e82ad031fc1f3287b6c3a4b1652b0745ad625f0014bf29",
+      "detections/yolox": "5b46ddc47d7bd434b26e3ce58dcb1f3cdc540910954cdd7c9ee55b7cd82511bc"
+    },
+    "exit_status": 0,
+    "finished_utc": "2026-11-16T06:03:45+00:00"
+  },
+  {
+    "stage": "make parity",
+    "command": [
+      "python -m dbtw.parity.layer1"
+    ],
+    "seed": 20250301,
+    "git_commit": "b7ebebe14030b54fa10edbf065a84e14e80f90f4",
+    "git_clean": true,
+    "image_id": "945e790d481a7f7ad5f5ff60c49c41d7662e9983391ec216875f97d7698ab49a",
+    "data_manifest": {
+      "labels.zip": {
+        "sha256": "55c0568e962703787663f34db137196e7795c624e376a883b26ab66c254a84ff",
+        "tree_sha256": "8abb205d517d35a021ae3bbc4379afe9810ba3f1bb02170fe1bc3e739b42618a"
+      },
+      "overall.zip": {
+        "sha256": "eda548cc5ca2ee8dc68ec6f40f58e089f7fe2ef6f4fc3400b422b16979de964d",
+        "tree_sha256": "d66ea9191c25af27ea279a693c4c3dca84e0125eb1ea1ffa6728b4e6b6876a22"
+      },
+      "authors-repo": {
+        "sha256": "",
+        "tree_sha256": "9309639cabf8465060b8dd002e55c407d13b524da2aebf46fa1ff2dbb35f1655"
+      }
+    },
+    "derived_files": {},
+    "exit_status": 1,
+    "finished_utc": "2026-11-16T06:13:20+00:00"
+  },
+  {
+    "stage": "make parity",
+    "command": [
+      "python -m dbtw.parity.layer2"
+    ],
+    "seed": null,
+    "git_commit": "b7ebebe14030b54fa10edbf065a84e14e80f90f4",
+    "git_clean": true,
+    "image_id": "945e790d481a7f7ad5f5ff60c49c41d7662e9983391ec216875f97d7698ab49a",
+    "data_manifest": {
+      "labels.zip": {
+        "sha256": "55c0568e962703787663f34db137196e7795c624e376a883b26ab66c254a84ff",
+        "tree_sha256": "8abb205d517d35a021ae3bbc4379afe9810ba3f1bb02170fe1bc3e739b42618a"
+      },
+      "overall.zip": {
+        "sha256": "eda548cc5ca2ee8dc68ec6f40f58e089f7fe2ef6f4fc3400b422b16979de964d",
+        "tree_sha256": "d66ea9191c25af27ea279a693c4c3dca84e0125eb1ea1ffa6728b4e6b6876a22"
+      },
+      "authors-repo": {
+        "sha256": "",
+        "tree_sha256": "9309639cabf8465060b8dd002e55c407d13b524da2aebf46fa1ff2dbb35f1655"
+      }
+    },
+    "derived_files": {
+      "detections/alfnet": "07c3fc4cd70f41cbc64fc2010d18f5ae2bf8fb4cbf2f8c3997bd13413a36d328",
+      "detections/cascade_rcnn": "ab3bb721014d11a93b264e7dbba04f661af8298e24af0ff78ca182880343cd7c",
+      "detections/csp": "d7d4d9bf35c83f0bd53fa15144869b1fa3615b320c515a8b72e6b4515c86f62d",
+      "detections/faster_rcnn": "468d64c6113fe9c65ce44b33854b6f23cd1970da95a91503c6ad26b24dd1594b",
+      "detections/mgan": "f97892c1e5076315c6e2aac0563fdf5086235ecefc5216891a49282de91004fa",
+      "detections/prnet": "9df8505ecbba762fcf7a9505300bcecc7b382c8c3188787427f339e1d24a26b7",
+      "detections/retinanet": "b5fd208dd2d253c693e82ad031fc1f3287b6c3a4b1652b0745ad625f0014bf29",
+      "detections/yolox": "5b46ddc47d7bd434b26e3ce58dcb1f3cdc540910954cdd7c9ee55b7cd82511bc"
+    },
+    "exit_status": 1,
+    "finished_utc": "2026-11-16T06:13:25+00:00"
+  },
+  {
+    "stage": "make parity",
+    "command": [
+      "python -m dbtw.parity.layer3"
+    ],
+    "seed": 20250301,
+    "git_commit": "b7ebebe14030b54fa10edbf065a84e14e80f90f4",
+    "git_clean": true,
+    "image_id": "945e790d481a7f7ad5f5ff60c49c41d7662e9983391ec216875f97d7698ab49a",
+    "data_manifest": {
+      "labels.zip": {
+        "sha256": "55c0568e962703787663f34db137196e7795c624e376a883b26ab66c254a84ff",
+        "tree_sha256": "8abb205d517d35a021ae3bbc4379afe9810ba3f1bb02170fe1bc3e739b42618a"
+      },
+      "overall.zip": {
+        "sha256": "eda548cc5ca2ee8dc68ec6f40f58e089f7fe2ef6f4fc3400b422b16979de964d",
+        "tree_sha256": "d66ea9191c25af27ea279a693c4c3dca84e0125eb1ea1ffa6728b4e6b6876a22"
+      },
+      "authors-repo": {
+        "sha256": "",
+        "tree_sha256": "9309639cabf8465060b8dd002e55c407d13b524da2aebf46fa1ff2dbb35f1655"
+      }
+    },
+    "derived_files": {
+      "detections/alfnet": "07c3fc4cd70f41cbc64fc2010d18f5ae2bf8fb4cbf2f8c3997bd13413a36d328",
+      "detections/cascade_rcnn": "ab3bb721014d11a93b264e7dbba04f661af8298e24af0ff78ca182880343cd7c",
+      "detections/csp": "d7d4d9bf35c83f0bd53fa15144869b1fa3615b320c515a8b72e6b4515c86f62d",
+      "detections/faster_rcnn": "468d64c6113fe9c65ce44b33854b6f23cd1970da95a91503c6ad26b24dd1594b",
+      "detections/mgan": "f97892c1e5076315c6e2aac0563fdf5086235ecefc5216891a49282de91004fa",
+      "detections/prnet": "9df8505ecbba762fcf7a9505300bcecc7b382c8c3188787427f339e1d24a26b7",
+      "detections/retinanet": "b5fd208dd2d253c693e82ad031fc1f3287b6c3a4b1652b0745ad625f0014bf29",
+      "detections/yolox": "5b46ddc47d7bd434b26e3ce58dcb1f3cdc540910954cdd7c9ee55b7cd82511bc"
+    },
+    "exit_status": 1,
+    "finished_utc": "2026-11-16T06:14:24+00:00"
+  },
+  {
+    "stage": "make report",
+    "command": [
+      "python -m dbtw.report"
+    ],
+    "seed": null,
+    "git_commit": "b7ebebe14030b54fa10edbf065a84e14e80f90f4",
+    "git_clean": true,
+    "image_id": "945e790d481a7f7ad5f5ff60c49c41d7662e9983391ec216875f97d7698ab49a",
+    "data_manifest": {},
+    "derived_files": {
+      "figure2.csv": "5a4436a5042f02f3b4ae2ab22c4ff3291cf9bb6b5a292a8c46c3087804ee5e81",
+      "figure3.csv": "e22d594a3affb176dd7aaef2ca2aab7f006b8ccbdd0552fcbf6ffed4c5af5b6b",
+      "figure4.csv": "93a309d8dedcc22645b03c97e6288bd928dc28f78670f05256f8706c029a41b4",
+      "layer3_end_to_end.csv": "177bb2c9a545976ff78b1f76513ba5520601ab7586a0fdb2751a7f7b9d499ac3",
+      "table10.csv": "8c4e8289f0e937fc79d5c4cd2772b74d9edd168ad5e31db44a5055de7ab4ccd7",
+      "table11.csv": "fbb4dfe3cb4f725e10d3ed52cd9cf2fedc7ad0618a436fa89bb506f22364712e",
+      "table7.csv": "40b64bfa71078881d5999e797bc13c55f43ef525d3347160618f687c8f49210c",
+      "table8.csv": "a996cc1ef2aa89590837955baf2be127d721e65365505df35bfc19870fb37de6",
+      "table9.csv": "e1f884a9727c9a56d12a50e24f2bdcfa16552fca3d9d945d9035fda8140e6c3f"
+    },
+    "exit_status": 0,
+    "finished_utc": "2026-11-16T06:14:29+00:00"
   }
 ]

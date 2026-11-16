@@ -111,8 +111,8 @@ make data
 ```
 
 `make data` downloads each Drive file and the model-zoo checkpoint into `DATA_DIR`, unless a copy whose hash matches
-the manifest is already there, and clones the authors' repository at its pinned commit. It extracts each archive into a directory of the
-same name (`labels/`, `overall/`, `models/`) and checks:
+the manifest is already there, and clones the authors' repository at its pinned commit. It extracts each archive into
+a directory of the same name (`labels/`, `overall/`, `models/`) and checks:
 
 - every file's SHA-256, and the hash of each archive's extracted contents (`tree_sha256`: the SHA-256 of the sorted
   `path  sha256` lines of its files)
@@ -203,10 +203,10 @@ ours, the tables add:
 ### Parity with the paper
 
 `make parity` runs three layers. Layer 1 scores the authors' released detections (ten stored runs per detector) with
-this repository's evaluation code and compares the result with every printed cell of the paper's Tables 7–11. The protocol is the
-authors' `evaluation.py`: each labelled pedestrian is matched to the detection with the highest IoU in its image,
-and counts as detected when that IoU > 0.5 and that detection's confidence ≥ 0.5. A difference between groups is
-significant at p < 0.05 (two-sided two-proportion z-test). Tables 7–10 must match to the printed two decimals,
+this repository's evaluation code and compares the result with every printed cell of the paper's Tables 7–11. The
+protocol is the authors' `evaluation.py`: each labelled pedestrian is matched to the detection with the highest IoU in
+its image, and counts as detected when that IoU > 0.5 and that detection's confidence ≥ 0.5. A difference between
+groups is significant at p < 0.05 (two-sided two-proportion z-test). Tables 7–10 must match to the printed two decimals,
 including which cells are shaded as significant.
 
 The paper draws Figs. 2–4 without printing their values, so layer 1 compares them with the authors' own files: each
@@ -329,7 +329,8 @@ To keep the baseline's detections, tables and run manifest apart from a method's
 `DATA_DIR`, inside the container:
 
 ```bash
-uv run python -m dbtw.detection --out-dir "$DATA_DIR/method/detections" --run-manifest "$DATA_DIR/method/run_manifest.json"
+uv run python -m dbtw.detection --out-dir "$DATA_DIR/method/detections" \
+  --run-manifest "$DATA_DIR/method/run_manifest.json"
 uv run python -m dbtw.evaluate --detections-root "$DATA_DIR/method/detections" --out-dir "$DATA_DIR/method/tables" \
   --run-manifest "$DATA_DIR/method/run_manifest.json"
 ```
