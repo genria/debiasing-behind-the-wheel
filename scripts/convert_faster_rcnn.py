@@ -5,7 +5,7 @@
 """Convert the Faster R-CNN checkpoint to the port's state dict (`dbtw.detectors.faster_rcnn`).
 
 Usage:
-    python scripts/convert_faster_rcnn.py [--checkpoint PATH] [--out PATH]
+    python scripts/convert_faster_rcnn.py [--checkpoint PATH] [--out PATH] [--run-manifest PATH]
 
 Reads `CHECKPOINT` under `$DATA_DIR`, the model zoo's complete Faster R-CNN checkpoint, its own manifest row (Deviation
 D5): the authors' copy in `models.zip` is a partial download. The port keeps MMDetection's layer names, so no key is

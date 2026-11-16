@@ -5,7 +5,7 @@
 """Convert the PRNet checkpoint to the port's state dict (`dbtw.detectors.prnet`).
 
 Usage:
-    python scripts/convert_prnet.py [--checkpoint PATH] [--out PATH]
+    python scripts/convert_prnet.py [--checkpoint PATH] [--out PATH] [--run-manifest PATH]
 
 Reads `CHECKPOINT` under `$DATA_DIR`, PRNet's Keras weight file. Each Keras layer goes under `layers.<its Keras name>`.
 Writes `$DATA_DIR/converted/prnet.pt`.

@@ -5,7 +5,7 @@
 """Convert the CSP checkpoint to the port's state dict (`dbtw.detectors.csp`).
 
 Usage:
-    python scripts/convert_csp.py [--checkpoint PATH] [--out PATH]
+    python scripts/convert_csp.py [--checkpoint PATH] [--out PATH] [--run-manifest PATH]
 
 Reads `CHECKPOINT` under `$DATA_DIR`, Pedestron's CSP checkpoint. The port keeps Pedestron's layer names, so no key is
 renamed. Writes `$DATA_DIR/converted/csp.pt`.

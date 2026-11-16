@@ -5,7 +5,7 @@
 """Convert the Cascade R-CNN checkpoint to the port's state dict (`dbtw.detectors.cascade_rcnn`).
 
 Usage:
-    python scripts/convert_cascade_rcnn.py [--checkpoint PATH] [--out PATH]
+    python scripts/convert_cascade_rcnn.py [--checkpoint PATH] [--out PATH] [--run-manifest PATH]
 
 Reads `CHECKPOINT` under `$DATA_DIR`, the model zoo's Cascade Mask R-CNN checkpoint. The mask heads
 (`roi_head.mask_head.*`) are dropped: they do not change the boxes, which are all the protocol reads. The port keeps

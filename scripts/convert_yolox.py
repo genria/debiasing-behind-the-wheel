@@ -5,7 +5,7 @@
 """Convert the YOLOX checkpoint to the port's state dict (`dbtw.detectors.yolox`).
 
 Usage:
-    python scripts/convert_yolox.py [--checkpoint PATH] [--out PATH]
+    python scripts/convert_yolox.py [--checkpoint PATH] [--out PATH] [--run-manifest PATH]
 
 Reads `CHECKPOINT` under `$DATA_DIR`, the model zoo's YOLOX-X checkpoint. The port keeps MMDetection's layer names, so
 no key is renamed. Writes `$DATA_DIR/converted/yolox.pt`.

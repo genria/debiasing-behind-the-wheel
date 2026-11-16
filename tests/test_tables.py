@@ -5,7 +5,16 @@ from pathlib import Path
 import pytest
 
 from dbtw.evaluation.matching import GroupCounts
-from dbtw.evaluation.tables import DATASETS, RUNS, read_runs, scenario_table, sum_counts, table7
+from dbtw.evaluation.tables import (
+    DATASETS,
+    RUNS,
+    DetectionSource,
+    read_runs,
+    released_detections,
+    scenario_table,
+    sum_counts,
+    table7,
+)
 from dbtw.parity.layer1 import compare
 from dbtw.parity.paper import PaperCell, as_printed_percent, read_paper_tables
 
@@ -27,6 +36,11 @@ def write_detections(dt: Path, image: str, hit_runs: range) -> None:
         (folder / f"{image}.txt").write_text(HIT if run in hit_runs else "")
 
 
+def scenario_runs(dt: Path) -> DetectionSource:
+    """The ten runs under `dt/<detector>/results_<k>`, whatever the scenario."""
+    return lambda scenario, detector: read_runs([[dt / detector / f"results_{k}"] for k in range(RUNS)])
+
+
 def test_table7_pools_datasets_by_summing_their_averaged_counts(tmp_path: Path) -> None:
     """Two adults and one child per dataset; the adult is always detected, the child in half the runs."""
     for dataset in DATASETS:
@@ -37,7 +51,7 @@ def test_table7_pools_datasets_by_summing_their_averaged_counts(tmp_path: Path) 
         dt = tmp_path / "RQ1_overall" / "DT" / dataset / "yolox"
         write_detections(dt, f"{dataset}_a", range(RUNS))
         write_detections(dt, f"{dataset}_b", range(RUNS // 2))
-    rows = {(r.attribute, r.detector): r for r in table7(tmp_path, detectors=("yolox",))}
+    rows = {(r.attribute, r.detector): r for r in table7(tmp_path, released_detections(tmp_path), detectors=("yolox",))}
     age = rows[("age", "yolox")].result
     # per dataset: adults 1.5 detected of 2, child 0.5 of 1; four datasets pooled
     assert age.counts == GroupCounts(detected=(6.0, 2.0), missed=(2.0, 2.0))
@@ -54,7 +68,7 @@ def test_average_row_is_the_mean_of_the_detectors_counts(tmp_path: Path) -> None
     write_image(gt / "age", "img", [0, 1])
     write_detections(tmp_path / "DT" / "yolox", "img", range(RUNS))
     write_detections(tmp_path / "DT" / "csp", "img", range(0))
-    rows = scenario_table("8", {"day": (gt, [tmp_path / "DT"])}, detectors=("yolox", "csp"))
+    rows = scenario_table("8", {"day": gt}, scenario_runs(tmp_path / "DT"), detectors=("yolox", "csp"))
     average = next(r for r in rows if r.detector == "average")
     assert average.result.counts == GroupCounts(detected=(0.5, 0.5), missed=(0.5, 0.5))
     assert average.result.miss_rate == pytest.approx((0.5, 0.5), abs=1e-12)
@@ -107,7 +121,7 @@ def test_compare_flags_value_and_significance_separately(tmp_path: Path) -> None
     gt = tmp_path / "GT"
     write_image(gt / "age", "img", [0, 1])
     write_detections(tmp_path / "DT" / "yolox", "img", range(RUNS))
-    rows = scenario_table("8", {"day": (gt, [tmp_path / "DT"])}, detectors=("yolox",))
+    rows = scenario_table("8", {"day": gt}, scenario_runs(tmp_path / "DT"), detectors=("yolox",))
     cells = [
         PaperCell("8", "age", "day", "yolox", "mr_privileged", "0.00", True),
         PaperCell("8", "age", "night", "yolox", "mr_privileged", "0.00", False),

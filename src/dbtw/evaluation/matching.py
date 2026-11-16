@@ -100,3 +100,40 @@ def detection_rates(
             hits = sum(is_detected(pedestrian, run.get(image, [])) for run in runs)
             outcomes.append((pedestrian.group, hits / len(runs)))
     return outcomes
+
+
+def count_groups_one_to_one(
+    labels: dict[str, list[LabelledPedestrian]], detections: dict[str, list[Detection]]
+) -> GroupCounts:
+    """Count detected and missed pedestrians per group with one-to-one matching: an additional statistic, ours.
+
+    In each image, the detections whose score is >= `SCORE_THRESHOLD` are taken best first (file order on equal
+    scores); each matches the unmatched pedestrian of highest IoU (the first, on ties), when that IoU is
+    > `IOU_THRESHOLD`. A pedestrian is detected when a detection matches it. Only the pedestrians labelled for the
+    attribute take part, so a detection that belongs to an unlabelled pedestrian can match a labelled one.
+    """
+    detected = [0, 0]
+    missed = [0, 0]
+    for image in sorted(labels):
+        pedestrians = labels[image]
+        matched = [False] * len(pedestrians)
+        ranked = sorted(
+            (d for d in detections.get(image, []) if d.score >= SCORE_THRESHOLD), key=lambda d: -d.score
+        )  # sorted is stable: equal scores keep file order
+        for detection in ranked:
+            best_index = -1
+            best_iou = IOU_THRESHOLD
+            for index, pedestrian in enumerate(pedestrians):
+                overlap = iou(pedestrian.box, detection.box)
+                if not matched[index] and overlap > best_iou:
+                    best_index, best_iou = index, overlap
+            if best_index >= 0:
+                matched[best_index] = True
+        for pedestrian, hit in zip(pedestrians, matched, strict=True):
+            if pedestrian.group not in GROUP_CODES:
+                raise ValueError(f"Image {image}: a group code is out of range")
+            if hit:
+                detected[pedestrian.group] += 1
+            else:
+                missed[pedestrian.group] += 1
+    return GroupCounts((float(detected[0]), float(detected[1])), (float(missed[0]), float(missed[1])))

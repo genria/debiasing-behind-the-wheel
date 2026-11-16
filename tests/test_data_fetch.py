@@ -32,6 +32,12 @@ def write_manifest(path: Path, rows: list[dict[str, str]]) -> Path:
     return path
 
 
+@pytest.fixture(autouse=True)
+def image_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The image ID that make container passes in, so make data can record its run."""
+    monkeypatch.setenv("DBTW_IMAGE_ID", "sha256-of-the-test-image")
+
+
 @pytest.fixture
 def data_dir(tmp_path: Path) -> Path:
     """An empty DATA_DIR."""
@@ -69,7 +75,8 @@ def no_download(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 def run(tmp_path: Path, data_dir: Path, rows: list[dict[str, str]]) -> int:
     """Run the entry point on a synthetic manifest."""
     manifest = write_manifest(tmp_path / "data_manifest.csv", rows)
-    return fetch.main(["--manifest", str(manifest), "--data-dir", str(data_dir)])
+    run_manifest = tmp_path / "run_manifest.json"
+    return fetch.main(["--manifest", str(manifest), "--data-dir", str(data_dir), "--run-manifest", str(run_manifest)])
 
 
 def test_tree_sha256_is_the_hash_of_sorted_path_hash_lines(tmp_path: Path) -> None:

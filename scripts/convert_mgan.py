@@ -5,7 +5,7 @@
 """Convert the MGAN checkpoint to the port's state dict (`dbtw.detectors.mgan`).
 
 Usage:
-    python scripts/convert_mgan.py [--checkpoint PATH] [--out PATH]
+    python scripts/convert_mgan.py [--checkpoint PATH] [--out PATH] [--run-manifest PATH]
 
 Reads `CHECKPOINT` under `$DATA_DIR`, Pedestron's MGAN checkpoint. The port keeps Pedestron's layer names, so no key is
 renamed. Writes `$DATA_DIR/converted/mgan.pt`.

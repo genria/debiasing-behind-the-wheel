@@ -1,7 +1,8 @@
 """Parity layer 1: our protocol code, run on the authors' released detections, against the paper's Tables 7-11.
 
 Usage:
-    python -m dbtw.parity.layer1 [--labels-root PATH] [--out-dir PATH]
+    python -m dbtw.parity.layer1 [--labels-root PATH] [--images-root PATH] [--authors-repo PATH] [--out-dir PATH]
+                                 [--run-manifest PATH]
 
 Steps:
 
@@ -29,8 +30,18 @@ from pathlib import Path
 from ..data.authors_files import AuthorsFileError
 from ..evaluation.contrast import CONTRAST_LEVELS, as_written, contrast_levels, level_edges, rms_contrast
 from ..evaluation.metrics import SIGNIFICANCE_LEVEL
-from ..evaluation.sensitivity import SensitivityRow, table11
-from ..evaluation.tables import ATTRIBUTES, DATASETS, TableRow, released_scenarios, scenario_table, table7
+from ..evaluation.sensitivity import SEED, SensitivityRow, table11
+from ..evaluation.tables import (
+    ATTRIBUTES,
+    DATASETS,
+    TableRow,
+    released_detections,
+    released_scenario_detections,
+    scenario_ground_truth,
+    scenario_table,
+    table7,
+)
+from ..run_manifest import RUN_MANIFEST, RunManifestError, data_manifest_hashes, finish_run, refuse, start_run
 from .paper import PaperCell, as_printed_percent, read_paper_tables
 
 logger = logging.getLogger(__name__)
@@ -333,6 +344,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--images-root", type=Path, default=None, help="default: $DATA_DIR/overall/overall")
     parser.add_argument("--authors-repo", type=Path, default=None, help="default: $DATA_DIR/authors-repo")
     parser.add_argument("--out-dir", type=Path, default=Path("results/parity"))
+    parser.add_argument("--run-manifest", type=Path, default=RUN_MANIFEST, help="the run manifest to append to")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     data_dir = Path(os.environ["DATA_DIR"]) if os.environ.get("DATA_DIR") else None
@@ -342,15 +354,25 @@ def main(argv: list[str]) -> int:
     if labels_root is None or images_root is None or authors_repo is None:
         print("Set DATA_DIR or pass --labels-root, --images-root and --authors-repo", file=sys.stderr)
         return 1
+    try:
+        run = start_run("make parity", ["python -m dbtw.parity.layer1", *argv], SEED, args.run_manifest)
+    except RunManifestError as e:
+        return refuse(e)
+    status = score_and_compare(labels_root, images_root, authors_repo, args.out_dir)
+    finish_run(run, status, data_manifest_hashes("make parity"), {}, args.run_manifest)
+    return status
 
+
+def score_and_compare(labels_root: Path, images_root: Path, authors_repo: Path, out_dir: Path) -> int:
+    """Steps 1-3 of the module docstring; return the exit status."""
     try:
         logger.info("Table 7")
-        rows = table7(labels_root)
-        for table, scenarios in released_scenarios(labels_root).items():
+        rows = table7(labels_root, released_detections(labels_root))
+        for table, ground_truth in scenario_ground_truth(labels_root).items():
             logger.info("Table %s", table)
-            rows += scenario_table(table, scenarios)
+            rows += scenario_table(table, ground_truth, released_scenario_detections(labels_root))
         logger.info("Table 11")
-        sensitivity = table11(labels_root)
+        sensitivity = table11(labels_root, released_detections(labels_root))
         logger.info("Contrast partition")
         contrast = check_contrast(labels_root, images_root, authors_repo / AUTHORS_CONTRAST_VALUES)
     except (AuthorsFileError, ValueError, OSError) as e:
@@ -360,7 +382,6 @@ def main(argv: list[str]) -> int:
     cells = read_paper_tables()
     lines = compare([c for c in cells if c.table != "11"], rows)
     lines += compare_sensitivity([c for c in cells if c.table == "11"], sensitivity)
-    out_dir: Path = args.out_dir
     write_csv(out_dir / "layer1_evaluation.csv", lines)
     write_csv(out_dir / "layer1_runs.csv", run_spread(rows))
     write_csv(out_dir / "layer1_contrast.csv", contrast)

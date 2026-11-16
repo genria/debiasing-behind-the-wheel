@@ -1,7 +1,7 @@
 """Fetch the external inputs into `DATA_DIR` and verify every row of `data_manifest.csv`: the `make data` entry point.
 
 Usage:
-    python -m dbtw.data.fetch [--manifest PATH] [--data-dir PATH]
+    python -m dbtw.data.fetch [--manifest PATH] [--data-dir PATH] [--run-manifest PATH]
 
 First every manifest row is fetched, in order:
 
@@ -21,7 +21,8 @@ Then every row is verified, in order:
 
 A row with a missing file, a failed download, a mismatch or no expected hash or licence is reported, the remaining
 rows are still checked, and the run exits with status 1. The computed hashes are printed, so a maintainer can
-record them after the first download's checks. Nothing is printed about any file's contents.
+record them after the first download's checks. Nothing is printed about any file's contents. The run appends an
+entry to the run manifest (`dbtw.run_manifest`).
 """
 
 import argparse
@@ -34,6 +35,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+from ..run_manifest import RUN_MANIFEST, RunManifestError, data_manifest_hashes, finish_run, refuse, start_run
 from .manifest import ManifestError, ManifestRow, extract_zip, read_manifest, sha256_file, tree_sha256
 
 logger = logging.getLogger(__name__)
@@ -201,6 +203,7 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="make data", description="Fetch and verify the external inputs.")
     parser.add_argument("--manifest", type=Path, default=Path("data_manifest.csv"))
     parser.add_argument("--data-dir", type=Path, default=None, help="default: the DATA_DIR environment variable")
+    parser.add_argument("--run-manifest", type=Path, default=RUN_MANIFEST, help="the run manifest to append to")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     manifest: Path = args.manifest
@@ -214,6 +217,10 @@ def main(argv: list[str]) -> int:
     except (OSError, ManifestError) as e:
         print(f"Cannot read the manifest: {e}", file=sys.stderr)
         return 1
+    try:
+        run = start_run("make data", ["python -m dbtw.data.fetch", *argv], None, args.run_manifest)
+    except RunManifestError as e:
+        return refuse(e)
 
     # Every row is fetched before any is verified: an archive's check can depend on another row's file.
     for row in rows:
@@ -231,9 +238,11 @@ def main(argv: list[str]) -> int:
         failed += bool(problems)
     if failed:
         print(f"{failed} of {len(rows)} manifest rows failed verification", file=sys.stderr)
-        return 1
-    print(f"All {len(rows)} manifest rows verified")
-    return 0
+    else:
+        print(f"All {len(rows)} manifest rows verified")
+    status = 1 if failed else 0
+    finish_run(run, status, data_manifest_hashes("make data", manifest), {}, args.run_manifest)
+    return status
 
 
 if __name__ == "__main__":

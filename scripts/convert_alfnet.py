@@ -5,7 +5,7 @@
 """Convert the ALFNet checkpoint to the port's state dict (`dbtw.detectors.alfnet`).
 
 Usage:
-    python scripts/convert_alfnet.py [--checkpoint PATH] [--out PATH]
+    python scripts/convert_alfnet.py [--checkpoint PATH] [--out PATH] [--run-manifest PATH]
 
 Reads `CHECKPOINT` under `$DATA_DIR`, ALFNet's 2-step Keras weight file. Each Keras layer goes under `layers.<its Keras
 name>`. Writes `$DATA_DIR/converted/alfnet.pt`.

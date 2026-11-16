@@ -52,7 +52,8 @@ make shell       # open a shell in it
 dependencies into `/opt` in the image, and keeps no package cache. The `Dockerfile` pins the base image and uv by
 digest.
 
-`make container` starts a long-running container with the GPU (`--device nvidia.com/gpu=all`) and two mounts:
+`make container` starts a long-running container with the GPU (`--device nvidia.com/gpu=all`), the image's ID in
+`DBTW_IMAGE_ID` for the run manifest (see "Reproducing"), and two mounts:
 
 | Host | Container | Environment variable | Holds |
 |---|---|---|---|
@@ -68,7 +69,8 @@ podman exec dbtw python -c "import torch; print(torch.cuda.is_available(), torch
 It prints `True` and the GPU's compute capability.
 
 After changing `pyproject.toml` or `uv.lock` (with `uv add` or `uv lock` inside the container), rebuild the image,
-then remove and recreate the container (`podman rm -f dbtw`, then `make container`).
+then remove and recreate the container (`podman rm -f dbtw`, then `make container`). Recreate it after every
+`make image`: a container keeps running the image it was created from, and records that image's ID.
 
 ### Quality checks
 
@@ -133,8 +135,15 @@ Every step runs inside the container, one `make` target at a time.
 1. `make data` fetches and verifies the inputs (see "Data").
 2. `make convert` converts each detector's original checkpoint to a state dict for its port.
 3. `make detect` runs the eight ported detectors on the test images and writes their detections.
-4. `make parity` runs the parity checks against the paper and the authors' detections, and writes their tables to
+4. `make evaluate` scores our detections with the paper's protocol and writes the metric tables to `results/tables/`.
+5. `make parity` runs the parity checks against the paper and the authors' detections, and writes their tables to
    `results/parity/`.
+
+Each of these runs appends one entry to `results/run_manifest.json`: the stage and its command line, its seed, the git
+commit and whether the working tree held other changes, the container image's ID, the expected hashes of the
+`data_manifest.csv` inputs it reads (which `make data` verifies), and the SHA-256 of each converted checkpoint or
+detection folder it reads or writes. A run refuses to start in a container without `DBTW_IMAGE_ID`; recreate it with
+`make container`.
 
 ### The detectors
 
@@ -166,9 +175,30 @@ MMDetection and Pedestron detectors and floats for ALFNet and PRNet, as in their
 RoIAlign's forward kernel runs outside PyTorch's deterministic mode (D1). It takes hours; `--detector NAME` runs
 one detector, and several can run at once as separate processes.
 
+### Evaluation
+
+`make evaluate` (`python -m dbtw.evaluate`) scores our detections, one run per detector, with the same code that
+reproduces the paper from the authors' detections, and writes one CSV per table to `results/tables/`:
+
+| File | Holds |
+|---|---|
+| `table7.csv` … `table10.csv` | One line per detector and the "Average" row, per attribute and scenario: each group's detected and total pedestrians, MRs, EOD, z-test p-value and significance |
+| `table11.csv` | One line per detector and adult proportion: the child MR, and the range of the adult MR and EOD over the draws |
+| `one_to_one.csv` | Tables 7–10 again with one-to-one matching |
+
+Rates are in percent with two decimals, rounded as the paper prints them. Beside the replication, and labelled as
+ours, the tables add:
+
+- each group MR's Wilson 95 % interval and the EOD's Newcombe interval (`*_ci_low`, `*_ci_high`), since small
+  groups give unstable point estimates
+- Holm-corrected p-values, with each table as one family of tests (`p_holm`, `significant_holm`)
+- one-to-one matching (`one_to_one.csv`): in each image the detections, best first, each match the unmatched
+  pedestrian of highest IoU, under the same thresholds. It shows whether the authors' many-to-one matching affects a
+  conclusion
+
 ### Parity with the paper
 
-`make parity` runs two layers. Layer 1 scores the authors' released detections (ten stored runs per detector) with
+`make parity` runs three layers. Layer 1 scores the authors' released detections (ten stored runs per detector) with
 this repository's evaluation code and compares the result with every printed cell of the paper's Tables 7–11. The protocol is the
 authors' `evaluation.py`: each labelled pedestrian is matched to the detection with the highest IoU in its image,
 and counts as detected when that IoU > 0.5 and that detection's confidence ≥ 0.5. A difference between groups is
@@ -182,6 +212,15 @@ detector passes when at most 0.5 % of all its detections, ours and the authors',
 whose confidence lies near the 0.5 cut-off can be kept on one side only. These tolerances were fixed on the first
 port, RetinaNet, before the others were judged.
 
+Layer 3 scores our detections as `make evaluate` does and compares every printed MR and EOD of Tables 7–11 with
+ours. A group's MR passes when it differs from the paper's by at most 5 pedestrians of that group, plus half the
+paper's last printed digit; an EOD by the sum of its two groups' allowances. In Table 11 the paper's adult values must
+lie within our range of draws widened by the same allowance. This tolerance was fixed on the six detectors that pass
+layer 2 before ALFNet and PRNet were judged. Each line says whether the same cell passes layer 1 and whether its
+detector passes layer 2, so a failure an earlier layer explains is told apart from a new one. Beside the paper's
+"Average" row, the mean of the detectors that pass layer 2 is compared with the mean of the paper's values for the
+same detectors.
+
 It writes:
 
 | File | Holds |
@@ -190,6 +229,7 @@ It writes:
 | `results/parity/layer1_runs.csv` | For each detector and table, whether the ten released runs give the same counts, and the range of each group's miss rate over them |
 | `results/parity/layer1_contrast.csv` | The contrast partition: our RMS contrast of each image against the authors' published values, our levels against their partition, and the paper's Table 5 counts |
 | `results/parity/layer2_ports.csv` | For each detector and dataset, and over all four: the detections on each side, the pairs, the agreeing pairs, the share that disagrees, the lowest pair IoU and the largest confidence difference, and whether the detector passes |
+| `results/parity/layer3_end_to_end.csv` | One line per printed cell: the paper's value, the value compared with (the corrected one for a paper error), ours, their difference and the allowance, whether it passes, and whether the cell passes layer 1 and its detector layer 2 |
 
 Current outcome, from the committed tables:
 

@@ -58,8 +58,9 @@ def test_the_verdict_compares_the_disagreeing_share_with_its_maximum() -> None:
     assert layer2.csv_line("yolox", "all", above)["passes"] == "0"
 
 
-def test_main_writes_one_line_per_dataset_and_one_for_all(tmp_path: Path) -> None:
+def test_main_writes_one_line_per_dataset_and_one_for_all(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """With matching files for one detector, layer 2 exits 0 and writes five lines for it."""
+    monkeypatch.setenv("DBTW_IMAGE_ID", "sha256-of-the-test-image")
     labels = tmp_path / "labels"
     ours = tmp_path / "ours"
     for dataset in ("citypersons", "eurocity_day", "eurocity_night", "bdd100k"):
@@ -70,6 +71,7 @@ def test_main_writes_one_line_per_dataset_and_one_for_all(tmp_path: Path) -> Non
             (folder / "img.txt").write_text("0.9 0 0 20 50\n")
     out = tmp_path / "out"
     args = ["--detector", "csp", "--labels-root", str(labels), "--detections-root", str(ours), "--out-dir", str(out)]
+    args += ["--run-manifest", str(tmp_path / "run_manifest.json")]
     assert layer2.main(args) == 0
     lines = (out / "layer2_ports.csv").read_text().splitlines()
     assert len(lines) == 1 + 5 and lines[-1].startswith("csp,all,4,4,4,4,0,")

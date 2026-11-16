@@ -15,7 +15,8 @@ original checkpoints come in two formats, and neither needs its framework to be 
   `running_mean` and `running_var`: its `running_std` holds the variance, which Keras's `batch_normalization` takes.
 
 The converted state dict is written to `$DATA_DIR/converted/<detector>.pt`, where `make detect` loads it strictly:
-any missing, extra or misshapen key stops it.
+any missing, extra or misshapen key stops it. Each conversion appends an entry to the run manifest, with the converted
+file's SHA-256 (`dbtw.run_manifest`), so the scripts run in the project's environment, where `dbtw` is installed.
 """
 
 import argparse
@@ -28,6 +29,8 @@ from typing import Any, cast
 import h5py  # pyright: ignore[reportMissingTypeStubs]  # h5py ships no type stubs
 import numpy as np
 import torch
+
+from dbtw.run_manifest import RUN_MANIFEST, RunManifestError, data_manifest_hashes, finish_run, refuse, start_run
 
 KERAS_BN_NAMES = {"gamma": "weight", "beta": "bias", "running_mean": "running_mean", "running_std": "running_var"}
 
@@ -85,7 +88,7 @@ def main(argv: list[str], detector: str, checkpoint: Path, convert: Callable[[Pa
     """Convert one detector's checkpoint and write it; return 0 on success.
 
     Args:
-        argv: Command-line arguments: `--checkpoint PATH` and `--out PATH`, both optional.
+        argv: Command-line arguments: `--checkpoint PATH`, `--out PATH` and `--run-manifest PATH`, all optional.
         detector: The detector's name, which names the output file.
         checkpoint: The checkpoint's path under `$DATA_DIR`.
         convert: Reads the checkpoint and returns the port's state dict.
@@ -95,6 +98,7 @@ def main(argv: list[str], detector: str, checkpoint: Path, convert: Callable[[Pa
     )
     parser.add_argument("--checkpoint", type=Path, default=None, help=f"default: $DATA_DIR/{checkpoint}")
     parser.add_argument("--out", type=Path, default=None, help=f"default: $DATA_DIR/converted/{detector}.pt")
+    parser.add_argument("--run-manifest", type=Path, default=RUN_MANIFEST, help="the run manifest to append to")
     args = parser.parse_args(argv)
     data_dir = Path(os.environ["DATA_DIR"]) if os.environ.get("DATA_DIR") else None
     source: Path | None = args.checkpoint or (data_dir / checkpoint if data_dir else None)
@@ -103,11 +107,17 @@ def main(argv: list[str], detector: str, checkpoint: Path, convert: Callable[[Pa
         print("Set DATA_DIR or pass --checkpoint and --out", file=sys.stderr)
         return 1
     try:
+        run = start_run("make convert", [f"python scripts/convert_{detector}.py", *argv], None, args.run_manifest)
+    except RunManifestError as e:
+        return refuse(e)
+    status = 0
+    try:
         state = convert(source)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        torch.save(state, out)
+        print(f"{detector}: {len(state)} tensors written to {out}")
     except (OSError, ValueError, KeyError, RuntimeError) as e:
         print(f"Cannot convert {source}: {e}", file=sys.stderr)
-        return 1
-    out.parent.mkdir(parents=True, exist_ok=True)
-    torch.save(state, out)
-    print(f"{detector}: {len(state)} tensors written to {out}")
-    return 0
+        status = 1
+    finish_run(run, status, data_manifest_hashes("make convert"), {f"converted/{detector}.pt": out}, args.run_manifest)
+    return status

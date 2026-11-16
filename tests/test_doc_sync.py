@@ -8,6 +8,7 @@ from pathlib import Path
 
 from dbtw.data.manifest import read_manifest
 from dbtw.detection import DETECTION_FILE_THRESHOLD
+from dbtw.evaluation.additional import CONFIDENCE
 from dbtw.evaluation.contrast import CONTRAST_LEVELS
 from dbtw.evaluation.matching import IOU_THRESHOLD, SCORE_THRESHOLD
 from dbtw.evaluation.metrics import SIGNIFICANCE_LEVEL
@@ -15,6 +16,7 @@ from dbtw.evaluation.sensitivity import DRAWS
 from dbtw.evaluation.tables import RUNS
 from dbtw.parity.layer1 import PAPER_CONTRAST_COUNTS
 from dbtw.parity.layer2 import BOX_IOU_TOLERANCE, MAX_DISAGREEING_SHARE, PAIR_IOU, SCORE_TOLERANCE
+from dbtw.parity.layer3 import MAX_PEDESTRIAN_DIFFERENCE
 
 ROOT = Path(__file__).resolve().parent.parent
 README = ROOT / "README.md"
@@ -109,6 +111,8 @@ STATED_LIMITS: list[tuple[str, float]] = [
     (r"confidences differ by at most (\d+(?:\.\d+)?)", SCORE_TOLERANCE),
     (r"passes when at most (\d+(?:\.\d+)?) %", MAX_DISAGREEING_SHARE * 100),
     (r"detections with a confidence above (\d+(?:\.\d+)?)", DETECTION_FILE_THRESHOLD),
+    (r"by at most (\d+) pedestrians of that group", MAX_PEDESTRIAN_DIFFERENCE),
+    (r"Wilson (\d+) % interval", CONFIDENCE * 100),
 ]
 WORDS = {"three": 3.0, "ten": 10.0}
 

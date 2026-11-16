@@ -4,7 +4,7 @@ The paper samples adults at 80, 60, 40 and 20 % of their number and states no se
 repeated. Each proportion is drawn `DRAWS` times from one recorded seed, and the range of the adult MR and the EOD
 over the draws is reported (Deviation D2). Pedestrians are pooled over the four datasets, as in Table 7, and each
 adult counts by the share of the ten runs that detected it, so a draw's adult MR is the mean of its adults' miss
-shares.
+shares. With one run, as ours, that share is 0 or 1.
 """
 
 import random
@@ -14,7 +14,7 @@ from pathlib import Path
 from ..data.authors_files import read_label_folder
 from .matching import GroupCounts, detection_rates
 from .metrics import SIGNIFICANCE_LEVEL, group_result
-from .tables import DATASETS, DETECTORS, RUNS, read_runs
+from .tables import DATASETS, DETECTORS, DetectionSource
 
 ADULT_PROPORTIONS = (0.8, 0.6, 0.4, 0.2)  # paper §5.2
 DRAWS = 1000
@@ -70,17 +70,20 @@ def subsample_rows(
     return rows
 
 
-def table11(labels_root: Path, detectors: tuple[str, ...] = DETECTORS, draws: int = DRAWS) -> list[SensitivityRow]:
-    """Table 11 from the authors' RQ1 age labels and released detections, one seeded generator for all detectors."""
+def table11(
+    labels_root: Path, detections: DetectionSource, detectors: tuple[str, ...] = DETECTORS, draws: int = DRAWS
+) -> list[SensitivityRow]:
+    """Table 11 from the authors' RQ1 age labels, one seeded generator for all detectors.
+
+    `detections` is called with each dataset in `DATASETS`.
+    """
     gt = labels_root / "RQ1_overall" / "GT"
-    dt = labels_root / "RQ1_overall" / "DT"
     labels = {dataset: read_label_folder(gt / dataset / "age") for dataset in DATASETS}
     rng = random.Random(SEED)
     rows: list[SensitivityRow] = []
     for detector in detectors:
         outcomes: list[tuple[int, float]] = []
         for dataset in DATASETS:
-            runs = read_runs([[dt / dataset / detector / f"results_{k}"] for k in range(RUNS)])
-            outcomes += detection_rates(labels[dataset], runs)
+            outcomes += detection_rates(labels[dataset], detections(dataset, detector))
         rows += subsample_rows(detector, outcomes, rng, draws)
     return rows

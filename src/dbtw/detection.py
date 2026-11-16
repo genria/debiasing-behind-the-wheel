@@ -2,6 +2,7 @@
 
 Usage:
     python -m dbtw.detection [--detector NAME ...] [--images-root PATH] [--weights-dir PATH] [--out-dir PATH]
+                             [--run-manifest PATH]
 
 Steps, for each detector in turn:
 
@@ -15,7 +16,8 @@ Steps, for each detector in turn:
 
 Inference is deterministic: deterministic kernels, no cuDNN autotuning, and no TF32, which the authors' GPU did not
 have. RoIAlign's forward kernel, deterministic itself, runs with the deterministic flag off (Deviation D1).
-Detections stay under `DATA_DIR` and never enter git.
+Detections stay under `DATA_DIR` and never enter git. Each run appends an entry to the run manifest, with the
+hashes of the converted checkpoints it loaded and the detection folders it wrote (`dbtw.run_manifest`).
 """
 
 import argparse
@@ -45,6 +47,7 @@ from .detectors import (
     yolox,
 )
 from .evaluation.tables import DATASETS, DETECTORS
+from .run_manifest import RUN_MANIFEST, RunManifestError, data_manifest_hashes, finish_run, refuse, start_run
 
 logger = logging.getLogger(__name__)
 
@@ -169,6 +172,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--images-root", type=Path, default=None, help="default: $DATA_DIR/overall/overall")
     parser.add_argument("--weights-dir", type=Path, default=None, help="default: $DATA_DIR/converted")
     parser.add_argument("--out-dir", type=Path, default=None, help="default: $DATA_DIR/detections")
+    parser.add_argument("--run-manifest", type=Path, default=RUN_MANIFEST, help="the run manifest to append to")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     data_dir = Path(os.environ["DATA_DIR"]) if os.environ.get("DATA_DIR") else None
@@ -178,10 +182,15 @@ def main(argv: list[str]) -> int:
     if images_root is None or weights_dir is None or out_root is None:
         print("Set DATA_DIR or pass --images-root, --weights-dir and --out-dir", file=sys.stderr)
         return 1
+    try:
+        run = start_run("make detect", ["python -m dbtw.detection", *argv], SEED, args.run_manifest)
+    except RunManifestError as e:
+        return refuse(e)
 
     make_deterministic(SEED)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     detectors: list[str] = args.detector or list(PORTED)
+    status = 0
     for name in detectors:
         try:
             detector = load_detector(name, weights_dir / f"{name}.pt", device)
@@ -192,8 +201,12 @@ def main(argv: list[str]) -> int:
                 print(f"{name} {dataset}: {written} images with detections")
         except (OSError, ValueError, RuntimeError) as e:
             print(f"Detection failed for {name}: {e}", file=sys.stderr)
-            return 1
-    return 0
+            status = 1
+            break
+    derived = {f"converted/{name}.pt": weights_dir / f"{name}.pt" for name in detectors}
+    derived |= {f"detections/{name}": out_root / name for name in detectors}
+    finish_run(run, status, data_manifest_hashes("make detect"), derived, args.run_manifest)
+    return status
 
 
 if __name__ == "__main__":

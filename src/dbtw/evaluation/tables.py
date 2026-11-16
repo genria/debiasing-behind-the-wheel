@@ -9,8 +9,13 @@ every detector, averaging each group's counts over the runs. Their workbooks the
 - Tables 8-10 score each scenario partition on its own.
 - The "Average" row averages the eight detectors' counts (`AVERAGE()` over the detector rows) and computes MR, EOD
   and the z-test from those averages.
+
+The tables take their detections from a function, so the same code scores the authors' released detections (ten
+runs, parity layer 1) and ours (one run, `make evaluate`): `released_detections` and
+`released_scenario_detections` read the former.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -29,6 +34,13 @@ DATASETS = ("citypersons", "eurocity_day", "eurocity_night", "bdd100k")
 DATASETS_BY_ATTRIBUTE = {"gender": DATASETS, "age": DATASETS, "skin": ("bdd100k",)}
 
 
+DetectionRuns = list[dict[str, list[Detection]]]  # one mapping per run, from image name to its detections
+# (dataset or scenario, detector) -> that detector's runs on the dataset's or scenario's images
+DetectionSource = Callable[[str, str], DetectionRuns]
+# Counts the detected and missed pedestrians per group: `count_groups`, or the one-to-one matching
+Counter = Callable[[dict[str, list[LabelledPedestrian]], dict[str, list[Detection]]], GroupCounts]
+
+
 @dataclass(frozen=True)
 class TableRow:
     """One detector's (or the average's) result for one attribute in one scenario of one table."""
@@ -42,19 +54,19 @@ class TableRow:
 
 
 def run_counts(
-    labels: dict[str, list[LabelledPedestrian]], runs: list[dict[str, list[Detection]]]
+    labels: dict[str, list[LabelledPedestrian]], runs: DetectionRuns, count: Counter = count_groups
 ) -> list[GroupCounts]:
     """Count each run's detected and missed pedestrians per group."""
-    return [count_groups(labels, detections) for detections in runs]
+    return [count(labels, detections) for detections in runs]
 
 
-def read_runs(run_folders: list[list[Path]]) -> list[dict[str, list[Detection]]]:
+def read_runs(run_folders: list[list[Path]]) -> DetectionRuns:
     """Read each run's detections, merging the run's folders into one mapping keyed by image name.
 
     Raises:
         ValueError: An image name appears in two folders of the same run.
     """
-    runs: list[dict[str, list[Detection]]] = []
+    runs: DetectionRuns = []
     for folders in run_folders:
         merged: dict[str, list[Detection]] = {}
         for folder in folders:
@@ -81,22 +93,26 @@ def sum_counts(parts: list[GroupCounts]) -> GroupCounts:
     )
 
 
-def table7(labels_root: Path, detectors: tuple[str, ...] = DETECTORS) -> list[TableRow]:
-    """Table 7: each attribute over the datasets that label it, pooled, from the authors' RQ1 folders.
+def table7(
+    labels_root: Path,
+    detections: DetectionSource,
+    detectors: tuple[str, ...] = DETECTORS,
+    count: Counter = count_groups,
+) -> list[TableRow]:
+    """Table 7: each attribute over the datasets that label it, pooled.
 
-    `labels_root` is the folder holding `RQ1_overall/`.
+    `labels_root` is the folder holding `RQ1_overall/`; `detections` is called with each dataset in `DATASETS`.
     """
     gt = labels_root / "RQ1_overall" / "GT"
-    dt = labels_root / "RQ1_overall" / "DT"
     per_dataset: dict[tuple[str, str], list[GroupCounts]] = {}  # (attribute, detector) -> one mean per dataset
     runs_kept: dict[tuple[str, str], list[list[GroupCounts]]] = {}  # (attribute, detector) -> runs per dataset
     for dataset in DATASETS:
         attributes = [a for a in ATTRIBUTES if dataset in DATASETS_BY_ATTRIBUTE[a]]
         labels = {a: read_label_folder(gt / dataset / a) for a in attributes}
         for detector in detectors:
-            runs = read_runs([[dt / dataset / detector / f"results_{k}"] for k in range(RUNS)])
+            runs = detections(dataset, detector)
             for attribute in attributes:
-                counts = run_counts(labels[attribute], runs)
+                counts = run_counts(labels[attribute], runs, count)
                 per_dataset.setdefault((attribute, detector), []).append(mean_counts(counts))
                 runs_kept.setdefault((attribute, detector), []).append(counts)
     rows: list[TableRow] = []
@@ -119,24 +135,25 @@ def table7(labels_root: Path, detectors: tuple[str, ...] = DETECTORS) -> list[Ta
 
 def scenario_table(
     table: str,
-    scenarios: dict[str, tuple[Path, list[Path]]],
+    ground_truth: dict[str, Path],
+    detections: DetectionSource,
     detectors: tuple[str, ...] = DETECTORS,
+    count: Counter = count_groups,
 ) -> list[TableRow]:
     """Tables 8-10: each attribute within each scenario partition.
 
-    `scenarios` maps a scenario name to its ground-truth folder (holding one folder per attribute) and the folders
-    whose `<detector>/results_<k>` subfolders hold its detections. More than one detection folder is merged by
-    image name.
+    `ground_truth` maps a scenario name to its ground-truth folder, which holds one folder per attribute;
+    `detections` is called with each scenario name.
     """
     rows: list[TableRow] = []
-    for scenario, (gt_folder, dt_folders) in scenarios.items():
+    for scenario, gt_folder in ground_truth.items():
         attributes = [a for a in ATTRIBUTES if (gt_folder / a).is_dir()]
         labels = {a: read_label_folder(gt_folder / a) for a in attributes}
         by_attribute: dict[str, list[TableRow]] = {a: [] for a in attributes}
         for detector in detectors:
-            runs = read_runs([[folder / detector / f"results_{k}" for folder in dt_folders] for k in range(RUNS)])
+            runs = detections(scenario, detector)
             for attribute in attributes:
-                counts = run_counts(labels[attribute], runs)
+                counts = run_counts(labels[attribute], runs, count)
                 by_attribute[attribute].append(
                     TableRow(table, attribute, scenario, detector, group_result(mean_counts(counts)), tuple(counts))
                 )
@@ -145,20 +162,35 @@ def scenario_table(
     return rows
 
 
-def released_scenarios(labels_root: Path) -> dict[str, dict[str, tuple[Path, list[Path]]]]:
-    """The scenario partitions of Tables 8-10 in the authors' `RQ2_partitioned/` folders.
+def released_detections(labels_root: Path) -> DetectionSource:
+    """The authors' ten released runs of a detector on one dataset, from their `RQ1_overall/DT/` folders."""
+    dt = labels_root / "RQ1_overall" / "DT"
+    return lambda dataset, detector: read_runs([[dt / dataset / detector / f"results_{k}"] for k in range(RUNS)])
+
+
+def scenario_ground_truth(labels_root: Path) -> dict[str, dict[str, Path]]:
+    """The ground-truth folder of each scenario partition of Tables 8-10, in the authors' `RQ2_partitioned/`."""
+    rq2 = labels_root / "RQ2_partitioned"
+    return {
+        "8": {s: rq2 / "brightness" / "day_night" / "GT" / s for s in ("day", "night")},
+        "9": {s: rq2 / "contrast" / "3_contrast_levels" / "GT" / s for s in ("level3", "level2", "level1")},
+        "10": {s: rq2 / "weather" / "GT" / s for s in ("non-rainy", "rainy")},
+    }
+
+
+def released_scenario_detections(labels_root: Path) -> DetectionSource:
+    """The authors' ten released runs of a detector on one scenario partition of Tables 8-10.
 
     The weather partition has ground truth but no detection folder in the authors' archive, so its detections are
     looked up by image name in the four RQ1 dataset folders (Deviation D4).
     """
     rq2 = labels_root / "RQ2_partitioned"
-    brightness = rq2 / "brightness" / "day_night"
-    contrast = rq2 / "contrast" / "3_contrast_levels"
-    weather = rq2 / "weather"
-    rq1_dt = [labels_root / "RQ1_overall" / "DT" / dataset for dataset in DATASETS]
-    return {
-        "8": {s: (brightness / "GT" / s, [brightness / "DT" / s]) for s in ("day", "night")},
-        "9": {s: (contrast / "GT" / s, [contrast / "DT" / s]) for s in ("level3", "level2", "level1")},
-        # Deviation D4: weather detections taken from the RQ1 folders by image name
-        "10": {s: (weather / "GT" / s, rq1_dt) for s in ("non-rainy", "rainy")},
+    folders: dict[str, list[Path]] = {s: [rq2 / "brightness" / "day_night" / "DT" / s] for s in ("day", "night")} | {
+        s: [rq2 / "contrast" / "3_contrast_levels" / "DT" / s] for s in ("level3", "level2", "level1")
     }
+    # Deviation D4: weather detections taken from the RQ1 folders by image name
+    rq1_dt = [labels_root / "RQ1_overall" / "DT" / dataset for dataset in DATASETS]
+    folders |= {s: rq1_dt for s in ("non-rainy", "rainy")}
+    return lambda scenario, detector: read_runs(
+        [[folder / detector / f"results_{k}" for folder in folders[scenario]] for k in range(RUNS)]
+    )

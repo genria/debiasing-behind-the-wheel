@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help in-container deps lint typecheck test check format clean image container shell data convert detect parity
+.PHONY: help in-container deps lint typecheck test check format clean image container shell data convert detect evaluate parity
 
 ## Stop unless running inside the work container, so nothing is installed or cached on the host
 in-container:
@@ -44,7 +44,11 @@ convert: in-container
 detect: in-container
 	uv run python -m dbtw.detection
 
-# Run parity layers 1 and 2 on the verified data and our detections; write their tables to results/parity/
+# Score our detections with the paper's protocol; write the metric tables to results/tables/
+evaluate: in-container
+	uv run python -m dbtw.evaluate
+
+# Run parity layers 1-3 on the verified data and our detections; write their tables to results/parity/
 parity: in-container
 	uv run pytest -m parity
 
@@ -55,12 +59,14 @@ CONTAINER ?= dbtw
 image:
 	podman build -t $(IMAGE) -f Dockerfile .
 
-# Create and start the work container: this repository at /workspace/dbtw, HOST_DATA_DIR at /workspace/data
+# Create and start the work container: the repository and HOST_DATA_DIR mounted, the image ID in DBTW_IMAGE_ID
 container:
 	@test -n "$(HOST_DATA_DIR)" || { echo "HOST_DATA_DIR is not set" >&2; exit 1; }
 	mkdir -p "$(HOST_DATA_DIR)"
+	image_id=$$(podman image inspect --format '{{.Id}}' $(IMAGE)) && \
 	podman run -d --name $(CONTAINER) --hostname $(CONTAINER) \
 		--device nvidia.com/gpu=all --shm-size=8g \
+		-e DBTW_IMAGE_ID="$$image_id" \
 		-v "$(CURDIR):/workspace/dbtw" \
 		-v "$(HOST_DATA_DIR):/workspace/data" \
 		$(IMAGE) sleep infinity

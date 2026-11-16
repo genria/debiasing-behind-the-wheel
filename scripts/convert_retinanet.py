@@ -5,7 +5,7 @@
 """Convert the RetinaNet checkpoint to the port's state dict (`dbtw.detectors.retinanet`).
 
 Usage:
-    python scripts/convert_retinanet.py [--checkpoint PATH] [--out PATH]
+    python scripts/convert_retinanet.py [--checkpoint PATH] [--out PATH] [--run-manifest PATH]
 
 Reads `CHECKPOINT` under `$DATA_DIR`, the model zoo's RetinaNet checkpoint. The port keeps MMDetection's layer names, so
 no key is renamed. Writes `$DATA_DIR/converted/retinanet.pt`.

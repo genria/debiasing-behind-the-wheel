@@ -2,6 +2,7 @@
 
 Usage:
     python -m dbtw.parity.layer2 [--detector NAME ...] [--labels-root PATH] [--detections-root PATH] [--out-dir PATH]
+                                 [--run-manifest PATH]
 
 Steps, for each ported detector and each dataset:
 
@@ -33,6 +34,7 @@ from ..data.authors_files import AuthorsFileError, Detection, read_detection_fol
 from ..detection import PORTED
 from ..evaluation.matching import iou
 from ..evaluation.tables import DATASETS
+from ..run_manifest import RUN_MANIFEST, RunManifestError, data_manifest_hashes, finish_run, refuse, start_run
 
 logger = logging.getLogger(__name__)
 
@@ -132,6 +134,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--labels-root", type=Path, default=None, help="default: $DATA_DIR/labels/labels")
     parser.add_argument("--detections-root", type=Path, default=None, help="default: $DATA_DIR/detections")
     parser.add_argument("--out-dir", type=Path, default=Path("results/parity"))
+    parser.add_argument("--run-manifest", type=Path, default=RUN_MANIFEST, help="the run manifest to append to")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     data_dir = Path(os.environ["DATA_DIR"]) if os.environ.get("DATA_DIR") else None
@@ -140,10 +143,21 @@ def main(argv: list[str]) -> int:
     if labels_root is None or detections_root is None:
         print("Set DATA_DIR or pass --labels-root and --detections-root", file=sys.stderr)
         return 1
+    try:
+        run = start_run("make parity", ["python -m dbtw.parity.layer2", *argv], None, args.run_manifest)
+    except RunManifestError as e:
+        return refuse(e)
+    detectors: list[str] = args.detector or list(PORTED)
+    status = compare_ports(detectors, labels_root, detections_root, args.out_dir)
+    derived = {f"detections/{detector}": detections_root / detector for detector in detectors}
+    finish_run(run, status, data_manifest_hashes("make parity"), derived, args.run_manifest)
+    return status
 
+
+def compare_ports(detectors: list[str], labels_root: Path, detections_root: Path, out_dir: Path) -> int:
+    """Steps 1-4 of the module docstring; return the exit status."""
     lines: list[dict[str, str]] = []
     failed: list[str] = []
-    detectors: list[str] = args.detector or list(PORTED)
     for detector in detectors:
         overall = Comparison()
         for dataset in DATASETS:
@@ -166,7 +180,6 @@ def main(argv: list[str]) -> int:
         if verdict == "fails":
             failed.append(detector)
 
-    out_dir: Path = args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     with (out_dir / "layer2_ports.csv").open("w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(lines[0]), lineterminator="\n")
