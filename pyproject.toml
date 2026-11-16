@@ -5,6 +5,7 @@ description = "Replication baseline of Bias behind the Wheel (Li et al., TOSEM 2
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "matplotlib>=3.11.2",
     "numpy>=2.5.4",
     "opencv-python-headless>=5.0.0.93",
     "torch>=2.15.0",
