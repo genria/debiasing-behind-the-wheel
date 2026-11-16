@@ -14,14 +14,14 @@ Steps:
 4. Add the additional statistics, ours (`dbtw.evaluation.additional`): for every row of Tables 7-10, Wilson 95 %
    intervals for each group's MR, Newcombe's interval for the EOD, and Holm-corrected p-values with one family per
    table; and Tables 7-10 again with one-to-one matching.
-5. Count the box sizes of Fig. 4 in bins (`dbtw.evaluation.box_sizes`, Deviation D7): adults, children, and the
-   pedestrians every detector detects or every detector misses.
+5. Count the box widths and heights of Fig. 4 in cells of at least `MIN_CELL` boxes (`dbtw.evaluation.box_sizes`,
+   Deviation D7): adults, children, and the pedestrians every detector detects or every detector misses.
 6. Write `table7.csv` ... `table11.csv`, `one_to_one.csv` (Tables 7-10), `figure2.csv`, `figure3.csv` and
    `figure4.csv` to the output folder.
 
 Rates are written in percent, rounded as the paper prints them (two decimals, halves away from zero), and only when
-written. Every output is aggregate: counts, rates, intervals and p-values per group, and boxes per size bin. No
-per-pedestrian outcome is written.
+written. Every output is aggregate: counts, rates, intervals and p-values per group, and boxes per cell of D7.
+No per-pedestrian outcome is written.
 """
 
 import argparse

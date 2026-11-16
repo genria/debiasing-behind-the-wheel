@@ -13,14 +13,14 @@ Steps:
    our z-test at the significance level. In Table 11 the adult MRs and EODs are compared with the range of our
    draws (Deviation D2).
 3. Compare Figs. 2-4, which the paper draws without printing values (`dbtw.parity.figures`): the counts of Figs.
-   2-3 with the authors' `RQ1-overall.xlsx`, the box sizes of Fig. 4 with the authors' `fig3/` files bin by bin, and
+   2-3 with the authors' `RQ1-overall.xlsx`, the box sizes of Fig. 4 with the authors' `fig3/` files cell by cell, and
    the paper's statements on the figures with ours.
 4. Write `layer1_evaluation.csv` (one line per cell), `layer1_runs.csv` (whether the ten released runs give the same
    counts) and `layer1_figures.csv` (one line per figure check) to the output folder, and print a summary per table.
 
 Exits with status 1 if any cell or figure check differs, apart from the cells listed in `PAPER_ERRORS` with their
 evidence, where ours must equal the value the evidence predicts. Every output is aggregate: counts, rates and p-values
-per group, and boxes per size bin.
+per group, and boxes per cell of D7, written as `box_sizes.disclosed` allows.
 """
 
 import argparse
