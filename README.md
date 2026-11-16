@@ -162,8 +162,9 @@ h5py) and writes `DATA_DIR/converted/<detector>.pt`.
 `make detect` (`python -m dbtw.detection`) loads each converted state dict strictly, runs the detector on every test
 image and writes the person detections with a confidence above 0.5 to `DATA_DIR/detections/<detector>/<dataset>/`,
 one file per image that has any, in the authors' format: `confidence x1 y1 x2 y2`, with integer coordinates for the
-MMDetection and Pedestron detectors and floats for ALFNet and PRNet, as in their files. Inference is deterministic. It
-takes hours; `--detector NAME` runs one detector, and several can run at once as separate processes.
+MMDetection and Pedestron detectors and floats for ALFNet and PRNet, as in their files. Inference is deterministic;
+RoIAlign's forward kernel runs outside PyTorch's deterministic mode (D1). It takes hours; `--detector NAME` runs
+one detector, and several can run at once as separate processes.
 
 ### Parity with the paper
 
@@ -205,3 +206,9 @@ Current outcome, from the committed tables:
   cells.
 - The contrast partition matches: the RMS contrast of all 5,933 images equals the authors' values to two
   decimals, and the three levels hold 1,163, 3,933 and 837 images, as in the paper's Table 5.
+- Layer 2: six of the eight ports pass. YOLOX and RetinaNet pair every one of the authors' detections within the
+  tolerances. Faster R-CNN, Cascade R-CNN, CSP and MGAN leave between 0.006 % and 0.044 % of the detections outside
+  an agreeing pair.
+  ALFNet and PRNet reproduce the authors' detections on CityPersons and EuroCity Persons, but not on BDD100K, so
+  `make parity` fails on them: there, 27 % of ALFNet's detections disagree, and every one of PRNet's (D6). The
+  authors do not say how they ran these two models on BDD100K.

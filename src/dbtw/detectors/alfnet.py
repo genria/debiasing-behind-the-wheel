@@ -14,7 +14,8 @@ script keeps the Keras layer names (see `keras_parts`).
   step 2's; then `keras_parts.final_detections` with scores above 0.1.
 
 The released model is built for one input size (`config.random_crop`); the image's own size is used here, for the
-input, the anchors and the clipping.
+input, the anchors and the clipping (Deviation D6). That reproduces the authors' detections on CityPersons and
+EuroCity Persons, but not on BDD100K.
 """
 
 import torch

@@ -9,11 +9,13 @@ Steps, for each detector in turn:
 2. For each dataset and each image, in sorted order: read the image, run the detector, keep the person detections
    with a score above `DETECTION_FILE_THRESHOLD`.
 3. Write one file per image that has any, `$DATA_DIR/detections/<detector>/<dataset>/<image>.txt`, one line per
-   detection, best first: `score x1 y1 x2 y2`, with the coordinates truncated to integers as in the authors' files.
-   An image with none gets no file, as in the authors' folders. Each dataset's folder is emptied first.
+   detection, best first: `score x1 y1 x2 y2`, with the coordinates truncated to integers for the MMDetection and
+   Pedestron detectors and kept as float32 for ALFNet and PRNet, as in the authors' files. An image with none gets
+   no file, as in the authors' folders. Each dataset's folder is emptied first.
 
 Inference is deterministic: deterministic kernels, no cuDNN autotuning, and no TF32, which the authors' GPU did not
-have. Detections stay under `DATA_DIR` and never enter git.
+have. RoIAlign's forward kernel, deterministic itself, runs with the deterministic flag off (Deviation D1).
+Detections stay under `DATA_DIR` and never enter git.
 """
 
 import argparse
