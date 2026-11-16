@@ -7,11 +7,11 @@ import pytest
 
 from dbtw.data.authors_files import AuthorsFileError, read_box_sizes
 from dbtw.data.workbook import WorkbookError, read_sheet
-from dbtw.evaluation.box_sizes import BIN_PIXELS, binned, group_sizes, larger_than, size_lines
+from dbtw.evaluation.box_sizes import MIN_CELL, disclosed, group_sizes, larger_than, merged_edges, size_lines
 from dbtw.evaluation.matching import GroupCounts
 from dbtw.evaluation.metrics import group_result
 from dbtw.evaluation.tables import DATASETS, DETECTORS, TableRow, read_runs
-from dbtw.parity import figures
+from dbtw.parity import figures, layer3
 from dbtw.parity.figures import WORKBOOK_DATASETS, WORKBOOK_DETECTORS, WORKBOOK_LAYOUT
 
 MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -136,14 +136,6 @@ def test_significant_detectors_counts_only_the_direction_asked_for() -> None:
     assert figures.significant_detectors(rows, "fig2", "all", unprivileged_only=True) == 2
 
 
-def test_box_sizes_bin_by_their_lower_edges() -> None:
-    """A size on a bin edge belongs to the bin it starts; the limit check is strict."""
-    sizes = [(0.0, 0.0), (49.9, 49.9), (50.0, 99.0), (200.0, 400.0), (200.5, 10.0)]
-    assert binned(sizes) == {(0, 0): 2, (50, 50): 1, (200, 0): 1, (200, 400): 1}
-    assert larger_than(sizes, (200.0, 400.0)) == 1
-    assert BIN_PIXELS == 50
-
-
 def test_group_sizes_split_by_age_and_by_every_detector(tmp_path: Path) -> None:
     """An adult every detector finds is "detected"; a child none finds is "undetected"; a split one is neither."""
     gt = tmp_path / "RQ1_overall" / "GT"
@@ -161,11 +153,10 @@ def test_group_sizes_split_by_age_and_by_every_detector(tmp_path: Path) -> None:
     assert sizes[("detected", "bdd100k")] == [(10.0, 30.0)]
     assert sizes[("undetected", "bdd100k")] == [(5.0, 20.0)]
     lines = size_lines(sizes)
-    assert [(line["group"], line["pedestrians"]) for line in lines] == [
-        ("adult", "8"),
-        ("child", "4"),
-        ("detected", "4"),
-        ("undetected", "4"),
+    # every group is under MIN_CELL boxes, so each dimension is one cell, its count written as a range
+    assert [(line["group"], line["dimension"], line["pedestrians"]) for line in lines][:2] == [
+        ("adult", "width", "1 to 9"),
+        ("adult", "height", "1 to 9"),
     ]
 
 
@@ -179,23 +170,6 @@ def test_read_box_sizes_takes_columns_by_name(tmp_path: Path) -> None:
     path.write_text("Category,Height,Width\n0,12,wide\n")
     with pytest.raises(AuthorsFileError, match="detected_bdd100k.csv"):
         read_box_sizes(path, "Height", "Width")
-
-
-def test_compare_box_sizes_bins_both_sides_and_counts_each_dataset(tmp_path: Path) -> None:
-    """The pooled files are compared bin by bin, the per-dataset files by their row counts."""
-    small: list[tuple[float, float]] = [(10.0, 30.0)]
-    sizes = {(g, d): list(small) for g in ("adult", "child", "detected", "undetected") for d in DATASETS}
-    (tmp_path / "adult_labels.csv").write_text("height,width\n" + "30,10\n" * 4)
-    (tmp_path / "child_labels.csv").write_text("height,width\n" + "30,10\n" * 3 + "30,60\n")
-    for group in ("detected", "undetected"):
-        (tmp_path / f"{group}.csv").write_text("Category,Width,Height\n" + "0,10,30\n" * 4)
-        for dataset in DATASETS:
-            (tmp_path / f"{group}_{dataset}.csv").write_text("Category,Height,Width\n0,10,30\n")
-    lines = {line["check"]: line for line in figures.compare_box_sizes(sizes, tmp_path)}
-    assert lines["adult boxes 0-50 px wide, 0-50 px high"]["matches"] == "1"
-    child_wide = lines["child boxes 50-100 px wide, 0-50 px high"]
-    assert (child_wide["expected"], child_wide["ours"], child_wide["matches"]) == ("1", "0", "0")
-    assert lines["undetected pedestrians, eurocity_night"]["matches"] == "1"
 
 
 def test_rate_lines_allow_the_layer3_allowance() -> None:
@@ -213,8 +187,43 @@ def test_rate_lines_allow_the_layer3_allowance() -> None:
     assert lines["eod"]["passes"] == "1"  # -9 % against -10 %: 1 % apart
 
 
-def test_compare_small_boxes_counts_boxes_above_the_papers_bound_on_both_sides(tmp_path: Path) -> None:
-    """Children's and undetected pedestrians' boxes wider or higher than the paper's bound, theirs against ours."""
+def test_merged_edges_hold_at_least_min_cell_values_each() -> None:
+    """Steps merge from the smallest up until a range holds MIN_CELL values; a short top joins the last range."""
+    many = [10.0] * MIN_CELL + [60.0] * (MIN_CELL - 1) + [120.0] * 2 + [460.0]
+    assert merged_edges(many) == [(0, 50), (50, 500)]
+    assert merged_edges([10.0, 70.0]) == [(0, 100)]
+    assert merged_edges([]) == []
+    assert larger_than([(201.0, 10.0), (200.0, 400.0)], (200.0, 400.0)) == 1
+
+
+def test_disclosed_writes_small_counts_as_a_range() -> None:
+    """0 and MIN_CELL or more are exact; anything between is the range below MIN_CELL."""
+    assert [disclosed(n) for n in (0, 1, MIN_CELL - 1, MIN_CELL)] == ["0", "1 to 9", "1 to 9", "10"]
+
+
+def test_compare_box_sizes_counts_the_authors_boxes_in_our_cells(tmp_path: Path) -> None:
+    """Their boxes are counted in our cells and matched exactly; a small count is written only as a range."""
+    sizes: dict[tuple[str, str], list[tuple[float, float]]] = {
+        (g, d): [] for g in ("adult", "child", "detected", "undetected") for d in DATASETS
+    }
+    sizes[("adult", "bdd100k")] = [(10.0, 30.0)] * 12
+    sizes[("child", "bdd100k")] = [(10.0, 30.0)] * 3
+    (tmp_path / "adult_labels.csv").write_text("height,width\n" + "30,10\n" * 12)
+    (tmp_path / "child_labels.csv").write_text("height,width\n" + "30,10\n" * 2)
+    for group in ("detected", "undetected"):
+        (tmp_path / f"{group}.csv").write_text("Category,Width,Height\n")
+        for dataset in DATASETS:
+            (tmp_path / f"{group}_{dataset}.csv").write_text("Category,Height,Width\n")
+    lines = {line["check"]: line for line in figures.compare_box_sizes(sizes, tmp_path)}
+    adult = lines["adult boxes 0-50 px in width"]
+    assert (adult["expected"], adult["ours"], adult["matches"]) == ("12", "12", "1")
+    child = lines["child boxes 0-50 px in height"]
+    assert (child["expected"], child["ours"], child["matches"]) == ("1 to 9", "1 to 9", "0")
+    assert lines["undetected pedestrians, eurocity_night"]["matches"] == "1"
+
+
+def test_compare_small_boxes_writes_counts_as_disclosed(tmp_path: Path) -> None:
+    """Boxes above the paper's bound, theirs against ours: matched exactly, written as `disclosed` allows."""
     sizes: dict[tuple[str, str], list[tuple[float, float]]] = {
         (g, d): [] for g in ("adult", "child", "detected", "undetected") for d in DATASETS
     }
@@ -223,5 +232,24 @@ def test_compare_small_boxes_counts_boxes_above_the_papers_bound_on_both_sides(t
     (tmp_path / "undetected.csv").write_text("Category,Width,Height\n")
     lines = {line["check"]: line for line in figures.compare_small_boxes(sizes, tmp_path)}
     child = lines["child boxes wider than 200 px or higher than 400 px"]
-    assert (child["expected"], child["ours"], child["matches"]) == ("2", "1", "0")
-    assert lines["undetected boxes wider than 200 px or higher than 400 px"]["matches"] == "1"
+    assert (child["expected"], child["ours"], child["matches"]) == ("1 to 9", "1 to 9", "0")
+    undetected = lines["undetected boxes wider than 200 px or higher than 400 px"]
+    assert (undetected["expected"], undetected["matches"]) == ("0", "1")
+
+
+def test_whole_refuses_a_fractional_workbook_count() -> None:
+    """A workbook count must be whole: an averaged count is an error, not truncated."""
+    assert figures.whole("2357") == 2357
+    with pytest.raises(ValueError, match="2356.5"):
+        figures.whole("2356.5")
+
+
+def test_statement_lines_judge_only_when_asked_and_failed_skips_the_unjudged() -> None:
+    """An unjudged statement keeps its values with an empty verdict, and never fails layer 3."""
+    checks = [figures.check("fig2", "a statement", "7", "6")]
+    judged = figures.statement_lines(checks, judged=True)
+    unjudged = figures.statement_lines(checks, judged=False)
+    assert (judged[0]["passes"], unjudged[0]["passes"]) == ("0", "")
+    assert (unjudged[0]["expected"], unjudged[0]["ours"]) == ("7", "6")
+    assert layer3.failed(unjudged) == []
+    assert layer3.failed(judged) == judged

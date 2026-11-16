@@ -25,8 +25,9 @@ Steps:
    statements on the significant gaps of Figs. 2-3 beside ours, not judged.
 6. Write `layer3_end_to_end.csv` and `layer3_figures.csv` to the parity folder, and print each detector's verdict.
 
-Significance marks are written but not judged: an EOD near the 0.05 cut-off can change its mark within the
-allowance. Exits with status 1 if any cell is outside its allowance. Every output is aggregate: rates per group.
+Significance marks, and the paper's counts of significant gaps, are written but not judged: an EOD near the 0.05
+cut-off can change its mark within the allowance. Exits with status 1 if any cell or judged figure check fails
+(`failed`). Every output is aggregate: rates per group, and box counts written as `box_sizes.disclosed` allows.
 """
 
 import argparse
@@ -237,6 +238,11 @@ def verdicts(lines: list[dict[str, str]]) -> list[str]:
     return summaries
 
 
+def failed(lines: list[dict[str, str]]) -> list[dict[str, str]]:
+    """The judged lines that do not pass; a line with an empty verdict is not judged."""
+    return [entry for entry in lines if entry["passes"] and entry["passes"] != "1"]
+
+
 def figure_lines(
     rows: list[TableRow], labels_root: Path, detections_root: Path, authors_repo: Path
 ) -> list[dict[str, str]]:
@@ -282,9 +288,9 @@ def score_and_compare(labels_root: Path, detections_root: Path, authors_repo: Pa
     for summary in verdicts(lines):
         print(summary)
     judged = [entry for entry in figures if entry["passes"]]
-    failing = [entry for entry in judged if entry["passes"] != "1"]
+    failing = failed(figures)
     print(f"Figs. 2-4: {len(judged) - len(failing)}/{len(judged)} checks within the allowance")
-    return 1 if failing or any(entry["passes"] != "1" for entry in lines) else 0
+    return 1 if failing or failed(lines) else 0
 
 
 def main(argv: list[str]) -> int:

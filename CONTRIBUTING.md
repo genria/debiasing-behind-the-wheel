@@ -23,7 +23,11 @@ committed table, and every figure is shown in the report.
 A change to detection or evaluation also needs the parity checks, which read the data and take hours:
 
 ```bash
-make convert && make detect && make evaluate && make parity && make report
+make convert
+make detect
+make evaluate
+make parity   # exits 1 on the known failures listed in the README, "Parity with the paper"
+make report
 ```
 
 ## Code

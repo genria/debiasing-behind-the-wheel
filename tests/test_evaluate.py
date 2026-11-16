@@ -74,10 +74,10 @@ def test_evaluate_writes_every_table_and_records_its_run(
 def test_evaluate_writes_the_figures_tables(
     tmp_path: Path, roots: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Fig. 3 per dataset without an Average row, Fig. 4 as binned box counts, and no figure in one_to_one.csv.
+    """Fig. 3 per dataset without an Average row, Fig. 4 as cells of box counts, and no figure in one_to_one.csv.
 
-    Every box is 10 x 30 px, in the first bin. Over four datasets: 20 adults and 4 children; the 16 adults every
-    detector finds; the 4 children no detector finds (YOLOX finds each fifth adult, the others do not).
+    Every box is 10 x 30 px, in the first cell of each dimension. Over four datasets: 20 adults and 4 children; the 16
+    adults every detector finds; the 4 children no detector finds (YOLOX finds each fifth adult, the others do not).
     """
     monkeypatch.setenv("DBTW_IMAGE_ID", "sha256-of-the-test-image")
     assert run(tmp_path, roots, "tables") == 0
@@ -90,12 +90,17 @@ def test_evaluate_writes_the_figures_tables(
         "5",
     )
     with (tmp_path / "tables" / "figure4.csv").open() as f:
-        figure4 = [(r["group"], r["width_from"], r["height_from"], r["pedestrians"]) for r in csv.DictReader(f)]
+        columns = ("group", "dimension", "from_px", "to_px", "pedestrians")
+        figure4 = [tuple(r[c] for c in columns) for r in csv.DictReader(f)]
     assert figure4 == [
-        ("adult", "0", "0", "20"),
-        ("child", "0", "0", "4"),
-        ("detected", "0", "0", "16"),
-        ("undetected", "0", "0", "4"),
+        ("adult", "width", "0", "50", "20"),
+        ("adult", "height", "0", "50", "20"),
+        ("child", "width", "0", "50", "1 to 9"),  # 4 children: written as a range (D7)
+        ("child", "height", "0", "50", "1 to 9"),
+        ("detected", "width", "0", "50", "16"),
+        ("detected", "height", "0", "50", "16"),
+        ("undetected", "width", "0", "50", "1 to 9"),
+        ("undetected", "height", "0", "50", "1 to 9"),
     ]
     with (tmp_path / "tables" / "one_to_one.csv").open() as f:
         assert {r["table"] for r in csv.DictReader(f)} == {"7", "8", "9", "10"}

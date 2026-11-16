@@ -188,7 +188,7 @@ reproduces the paper from the authors' detections, and writes one CSV per table 
 | `table11.csv` | One line per detector and adult proportion: the child MR, and the range of the adult MR and EOD over the draws |
 | `one_to_one.csv` | Tables 7–10 again with one-to-one matching |
 | `figure2.csv`, `figure3.csv` | The paper's Figs. 2 (gender) and 3 (age): the same columns, per dataset and detector, without an "Average" row |
-| `figure4.csv` | The paper's Fig. 4: per group (adults, children, the pedestrians every detector detects, those every detector misses), how many boxes fall in each 50 × 50 px bin of width and height (D7) |
+| `figure4.csv` | The paper's Fig. 4: per group (adults, children, the pedestrians every detector detects, those every detector misses), how many boxes have a width, and a height, in each range: 50 px steps merged until every cell holds at least 10 boxes (D7) |
 
 Rates are in percent with two decimals, rounded as the paper prints them. Beside the replication, and labelled as
 ours, the tables add:
@@ -211,7 +211,7 @@ including which cells are shaded as significant.
 
 The paper draws Figs. 2–4 without printing their values, so layer 1 compares them with the authors' own files: each
 group's pedestrians and detected pedestrians per dataset and detector (Figs. 2–3) with the counts in their
-`RQ1-overall.xlsx`, and our Fig. 4 groups with their Fig. 4 files, bin by bin and per dataset. It also checks the
+`RQ1-overall.xlsx`, and our Fig. 4 groups with their Fig. 4 files, cell by cell and per dataset. It also checks the
 statements the paper's text makes about the figures: how many detectors show a significant gap on each dataset, and
 how many children's and undetected pedestrians' boxes exceed the bound the paper states (against the authors' files,
 which hold some that do).
@@ -264,11 +264,11 @@ Current outcome, from the committed tables:
 - The contrast partition matches: the RMS contrast of all 5,933 images equals the authors' values to two
   decimals, and the three levels hold 1,163, 3,933 and 837 images, as in the paper's Table 5.
 - Figs. 2–4: every count behind Figs. 2–3 equals the authors' workbook, and our Fig. 4 groups equal the authors' Fig. 4
-  files bin by bin, except one EuroCity Persons daytime pedestrian that every detector detects in ours and not in
+  files cell by cell, except one EuroCity Persons daytime pedestrian that every detector detects in ours and not in
   theirs. Two statements in the paper's text disagree with the authors' own files: their counts give six detectors,
-  not seven, with a significant gender gap on EuroCity Persons at night, and their files hold 6 children's and 2
-  undetected pedestrians' boxes above the size bound the paper states. `make parity` fails on the first two of these
-  three checks.
+  not seven, with a significant gender gap on EuroCity Persons at night, and their files hold a few children's and
+  undetected pedestrians' boxes (1 to 9 each) above the size bound the paper states. `make parity` fails on the extra
+  pedestrian and on the count of six; the size bound is compared with the authors' files, which ours match.
 - Layer 2: six of the eight ports pass. YOLOX and RetinaNet pair every one of the authors' detections within the
   tolerances. Faster R-CNN, Cascade R-CNN, CSP and MGAN leave between 0.006 % and 0.044 % of the detections outside
   an agreeing pair.
@@ -293,7 +293,7 @@ SVG figures into `results/figures/`:
 | `eod_table7.svg` … `eod_table10.svg` | The EOD per detector, with its Newcombe interval; a filled bar is significant (p < 0.05) |
 | `mr_figure2.svg`, `mr_figure3.svg` | Figs. 2–3: as `mr_table7.svg`, for gender and for age, one panel per dataset |
 | `eod_figure2.svg`, `eod_figure3.svg` | Figs. 2–3: as `eod_table7.svg`, one panel per dataset |
-| `figure4.svg` | Fig. 4: for each group, how many boxes fall in each size bin, with the bound the paper states |
+| `figure4.svg` | Fig. 4: for each group, the share of its boxes per pixel of width and of height, over the cells of `figure4.csv`, with the bound the paper states |
 | `table11.svg` | Per detector, the child miss rate and the range of the adult miss rate over the draws, by adult proportion |
 | `parity_layer3.svg` | The paper's miss rates and EODs of Tables 7–10 against ours, marked by whether the detector passes layer 2 |
 

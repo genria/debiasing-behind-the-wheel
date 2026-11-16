@@ -12,7 +12,8 @@ Steps:
    - `mr_table<N>.svg`, `mr_figure<N>.svg`: each group's MR per detector, with its Wilson interval (`CONFIDENCE`)
    - `eod_table<N>.svg`, `eod_figure<N>.svg`: the EOD per detector, with its Newcombe interval; a filled bar is
      significant (`SIGNIFICANCE_LEVEL`)
-3. Draw `figure4.svg`: per group, the boxes in each size bin (Deviation D7), with the bound the paper states. Draw
+3. Draw `figure4.svg`: per group, the share of its boxes over the widths and heights of the cells of Deviation D7,
+   with the bound the paper states. Draw
    `table11.svg`: per detector, the child MR and the range of the adult MR over the draws, per adult proportion.
 4. Draw `parity_layer3.svg`: the paper's MRs and EODs of Tables 7-10 against ours, marked by whether the detector
    passes layer 2.
@@ -34,15 +35,12 @@ import logging
 import sys
 from pathlib import Path
 
-import numpy as np
 from matplotlib import rc_context  # pyright: ignore[reportUnknownVariableType]  # its fname takes an untyped PathLike
 from matplotlib.axes import Axes
-from matplotlib.colors import LogNorm
 from matplotlib.figure import Figure
-from matplotlib.patches import Rectangle
 
 from .evaluation.additional import CONFIDENCE
-from .evaluation.box_sizes import BIN_PIXELS, PAPER_SMALL_BOX
+from .evaluation.box_sizes import DIMENSIONS, PAPER_SMALL_BOX
 from .evaluation.box_sizes import GROUPS as SIZE_GROUPS
 from .evaluation.metrics import SIGNIFICANCE_LEVEL
 from .evaluation.tables import ATTRIBUTES, DATASETS, DETECTORS, FIGURES
@@ -83,6 +81,7 @@ LABELS = {
 PRIVILEGED_COLOUR = "#2a78d6"
 UNPRIVILEGED_COLOUR = "#eb6834"
 INK = "#52514e"
+SIZE_COLOURS = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100")  # one per Fig. 4 group, in GROUPS order
 
 Line = dict[str, str]
 
@@ -199,38 +198,43 @@ def eod_figure(lines: list[Line], table: str) -> Figure:
 
 
 def box_size_figure(lines: list[Line]) -> Figure:
-    """Fig. 4: per group, how many boxes fall in each size bin (Deviation D7), with the bound the paper states."""
-    counts = {
-        (line["group"], int(line["width_from"]), int(line["height_from"])): int(line["pedestrians"]) for line in lines
-    }
-    if not counts:
-        raise ValueError("No box-size line")
-    columns = max(width for _, width, _ in counts) // BIN_PIXELS + 1
-    rows = max(height for _, _, height in counts) // BIN_PIXELS + 1
-    edges_x = [k * BIN_PIXELS for k in range(columns + 1)]
-    edges_y = [k * BIN_PIXELS for k in range(rows + 1)]
-    norm = LogNorm(vmin=1, vmax=max(counts.values()))
-    figure = Figure(figsize=(12, 4.6), layout="constrained")
-    axes = list(figure.subplots(1, len(SIZE_GROUPS), sharex=True, sharey=True, squeeze=False)[0])
-    figure.suptitle(
-        f"Fig. 4: boxes per {BIN_PIXELS} x {BIN_PIXELS} px bin, by width and height (dashed: the paper's bound)"
-    )
-    for ax, group in zip(axes, SIZE_GROUPS, strict=True):
-        grid = np.ma.masked_equal(
-            [[counts.get((group, x * BIN_PIXELS, y * BIN_PIXELS), 0) for x in range(columns)] for y in range(rows)], 0
-        )
-        mesh = ax.pcolormesh(edges_x, edges_y, grid, cmap="Blues", norm=norm)
-        width, height = PAPER_SMALL_BOX
-        ax.add_patch(Rectangle((0, 0), width, height, fill=False, edgecolor=INK, linestyle="--", linewidth=1))
-        total = sum(n for (g, _, _), n in counts.items() if g == group)
-        ax.set_title(f"{group} ({total} boxes)")
-        ax.set_xlabel("width (px)")
-        ax.set_ylabel("height (px)")
+    """Fig. 4: per group, the share of its boxes per pixel of width and of height, over the cells of D7.
+
+    A cell's count of 1 to `MIN_CELL` - 1 boxes, written as a range, is drawn at the range's middle.
+    """
+    figure = Figure(figsize=(10, 4.4), layout="constrained")
+    axes = figure.subplots(1, len(DIMENSIONS), squeeze=False)[0]
+    figure.suptitle("Fig. 4: share of each group's boxes per pixel of width and height (dashed: the paper's bound)")
+    bounds = dict(zip(("width", "height"), PAPER_SMALL_BOX, strict=True))
+    for ax, dimension in zip(axes, DIMENSIONS, strict=True):
+        for group, colour in zip(SIZE_GROUPS, SIZE_COLOURS, strict=True):
+            mine = [line for line in lines if line["group"] == group and line["dimension"] == dimension]
+            if not mine:
+                raise ValueError(f"No box-size line for {group}, {dimension}")
+            counts = [count_value(line["pedestrians"]) for line in mine]
+            total = sum(counts)
+            edges = [int(mine[0]["from_px"]), *(int(line["to_px"]) for line in mine)]
+            shares = [
+                count / total / (high - low) if total else 0.0
+                for count, low, high in zip(counts, edges, edges[1:], strict=False)
+            ]
+            ax.stairs(shares, edges, color=colour, linewidth=2, label=f"{group} ({total:g} boxes)")
+        ax.axvline(bounds[dimension], color=INK, linestyle="--", linewidth=1)
+        ax.set_xlabel(f"{dimension} (px)")
+        ax.set_ylabel("share of the group's boxes per px")
+        ax.grid(axis="y", color="#e0e0dc", linewidth=0.6)
         for side in ("top", "right"):
             ax.spines[side].set_visible(False)
-        if group == SIZE_GROUPS[-1]:
-            figure.colorbar(mesh, ax=axes, label="boxes", shrink=0.8)
+        ax.legend(frameon=False, fontsize=7)
     return figure
+
+
+def count_value(text: str) -> float:
+    """A written box count: the number, or the middle of a disclosed range such as "1 to 9"."""
+    if " to " in text:
+        low, high = text.split(" to ")
+        return (int(low) + int(high)) / 2
+    return float(text)
 
 
 def table11_figure(lines: list[Line]) -> Figure:

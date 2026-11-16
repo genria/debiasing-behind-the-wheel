@@ -9,27 +9,41 @@ writes them; these groups reproduce their row counts and sizes (parity layer 1):
   none does, under the matching rule of `dbtw.evaluation.matching`; with each detector's first run, the authors'
   ten being identical
 
-A box is `x2 - x1` pixels wide and `y2 - y1` high. Deviation D7: the sizes are counted in square bins of
-`BIN_PIXELS` instead of drawn pedestrian by pedestrian, because a committed table or figure holds no individual's
-demographic label. The groups' sizes are only ever returned to be binned or counted.
+A box is `x2 - x1` pixels wide and `y2 - y1` high. Deviation D7: instead of drawing each pedestrian, each group's
+widths and heights are counted separately, in steps of `BIN_PIXELS` merged from the smallest up until every cell holds
+at least `MIN_CELL` boxes, so that no committed cell narrows a child down to a few boxes. A count from 1 to
+`MIN_CELL` - 1 is written as a range (`disclosed`). The groups' sizes are only ever returned to be counted.
 """
 
 import math
+from dataclasses import dataclass
 from pathlib import Path
 
 from ..data.authors_files import LabelledPedestrian, read_label_folder
 from .matching import is_detected
 from .tables import DATASETS, DETECTORS, DetectionSource
 
-BIN_PIXELS = 50  # Deviation D7: counts in square bins of this side, in pixels (ours)
+BIN_PIXELS = 50  # Deviation D7: the step in which widths and heights are counted, in pixels (ours)
+MIN_CELL = 10  # Deviation D7: the fewest boxes a committed cell holds (ours)
 GROUPS = ("adult", "child", "detected", "undetected")
+DIMENSIONS = ("width", "height")
 # Paper §4.1, on Fig. 4: "the undetected bounding boxes and the ground-truth bounding boxes for children do not exceed
 # 400 pixels in height and 200 pixels in width". The authors' own files hold boxes above it (parity layer 1).
 PAPER_SMALL_BOX = (200.0, 400.0)  # (width, height)
 PAPER_SMALL_GROUPS = ("child", "undetected")
 
 Size = tuple[float, float]  # (width, height) in pixels
-Bin = tuple[int, int]  # the lower edges of a bin's width and height, in pixels
+
+
+@dataclass(frozen=True)
+class Cell:
+    """The boxes of one group whose width or height lies in [low, high) pixels."""
+
+    group: str
+    dimension: str
+    low: int
+    high: int
+    count: int
 
 
 def size(pedestrian: LabelledPedestrian) -> Size:
@@ -65,13 +79,58 @@ def pooled(sizes: dict[tuple[str, str], list[Size]], group: str) -> list[Size]:
     return [s for (g, _), group_list in sorted(sizes.items()) if g == group for s in group_list]
 
 
-def binned(sizes: list[Size]) -> dict[Bin, int]:
-    """The number of boxes in each bin that holds any, keyed by the bin's lower edges, in sorted order."""
-    counts: dict[Bin, int] = {}
-    for width, height in sizes:
-        key = (math.floor(width / BIN_PIXELS) * BIN_PIXELS, math.floor(height / BIN_PIXELS) * BIN_PIXELS)
-        counts[key] = counts.get(key, 0) + 1
-    return dict(sorted(counts.items()))
+def values(sizes: list[Size], dimension: str) -> list[float]:
+    """The widths or the heights."""
+    return [width if dimension == "width" else height for width, height in sizes]
+
+
+def merged_edges(sizes: list[float]) -> list[tuple[int, int]]:
+    """Contiguous [low, high) ranges from 0, in steps of `BIN_PIXELS`, each holding at least `MIN_CELL` of the values.
+
+    Steps are merged from the smallest up until a range holds `MIN_CELL` values; a remainder at the top joins the last
+    range. A list of fewer than `MIN_CELL` values gives one range.
+    """
+    if not sizes:
+        return []
+    counts: dict[int, int] = {}
+    for value in sizes:
+        step = math.floor(value / BIN_PIXELS)
+        counts[step] = counts.get(step, 0) + 1
+    ranges: list[tuple[int, int]] = []
+    start, held = 0, 0
+    for step in range(max(counts) + 1):
+        held += counts.get(step, 0)
+        if held >= MIN_CELL:
+            ranges.append((start * BIN_PIXELS, (step + 1) * BIN_PIXELS))
+            start, held = step + 1, 0
+    top = (max(counts) + 1) * BIN_PIXELS
+    if held or not ranges:
+        if ranges:
+            ranges[-1] = (ranges[-1][0], top)
+        else:
+            ranges.append((0, top))
+    return ranges
+
+
+def count_in(sizes: list[float], low: int, high: int) -> int:
+    """How many values lie in [low, high)."""
+    return sum(low <= value < high for value in sizes)
+
+
+def disclosed(count: int) -> str:
+    """A count as a committed file may hold it: exact when 0 or at least `MIN_CELL`, else the range below it."""
+    return str(count) if count == 0 or count >= MIN_CELL else f"1 to {MIN_CELL - 1}"
+
+
+def cells(sizes: dict[tuple[str, str], list[Size]]) -> list[Cell]:
+    """Fig. 4: per group, pooled over the datasets, and per dimension, the boxes in each merged range."""
+    result: list[Cell] = []
+    for group in GROUPS:
+        for dimension in DIMENSIONS:
+            group_values = values(pooled(sizes, group), dimension)
+            for low, high in merged_edges(group_values):
+                result.append(Cell(group, dimension, low, high, count_in(group_values, low, high)))
+    return result
 
 
 def larger_than(sizes: list[Size], limit: Size) -> int:
@@ -80,9 +139,14 @@ def larger_than(sizes: list[Size], limit: Size) -> int:
 
 
 def size_lines(sizes: dict[tuple[str, str], list[Size]]) -> list[dict[str, str]]:
-    """The table of Fig. 4: per group, pooled over the datasets, the boxes in each bin that holds any."""
+    """The table of Fig. 4: one line per cell (`cells`)."""
     return [
-        {"group": group, "width_from": str(width), "height_from": str(height), "pedestrians": str(count)}
-        for group in GROUPS
-        for (width, height), count in binned(pooled(sizes, group)).items()
+        {
+            "group": cell.group,
+            "dimension": cell.dimension,
+            "from_px": str(cell.low),
+            "to_px": str(cell.high),
+            "pedestrians": disclosed(cell.count),
+        }
+        for cell in cells(sizes)
     ]

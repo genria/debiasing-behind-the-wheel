@@ -77,9 +77,10 @@ def results(tmp_path: Path) -> tuple[Path, Path]:
     write_csv(
         tables / "figure4.csv",
         [
-            {"group": group, "width_from": "0", "height_from": str(height), "pedestrians": str(count)}
-            for group, height, count in (("adult", "0", 12), ("adult", "50", 3), ("child", "0", 2))
-            + (("detected", "50", 7), ("undetected", "0", 1))
+            {"group": group, "dimension": dimension, "from_px": low, "to_px": high, "pedestrians": count}
+            for group in ("adult", "child", "detected", "undetected")
+            for dimension in ("width", "height")
+            for low, high, count in (("0", "50", "12"), ("50", "150", "1 to 9"))
         ],
     )
     write_csv(

@@ -2,9 +2,11 @@
 
 - Figs. 2-3 show each dataset's MRs by gender and by age. The authors' `RQ1-overall.xlsx` holds the counts behind them
   (sheets `Gender-Graph` and `Age-Graph`): per dataset, detector and group, the pedestrians and those detected. The
-  workbook is read from the authors' repository at run time; none of its values is copied into ours.
-- Fig. 4 plots box sizes from the authors' `fig3/` CSV files, which are compared with ours bin by bin
-  (`dbtw.evaluation.box_sizes`).
+  workbook is read from the authors' repository at run time and never copied; the parity tables hold its aggregate
+  counts beside ours, as the other layer 1 tables hold the paper's values.
+- Fig. 4 plots box sizes from the authors' `fig3/` CSV files, which are counted in our cells and compared with ours
+  (`dbtw.evaluation.box_sizes`, Deviation D7). Counts are written through `disclosed`, so no line holds a count of
+  1 to `MIN_CELL` - 1 boxes; whether they match is decided on the exact counts.
 - The paper's text states a few results read off the figures; each is a named constant here with its source.
 """
 
@@ -14,7 +16,17 @@ from pathlib import Path
 
 from ..data.authors_files import read_box_sizes
 from ..data.workbook import read_sheet
-from ..evaluation.box_sizes import BIN_PIXELS, PAPER_SMALL_BOX, PAPER_SMALL_GROUPS, Size, binned, larger_than, pooled
+from ..evaluation.box_sizes import (
+    PAPER_SMALL_BOX,
+    PAPER_SMALL_GROUPS,
+    Size,
+    cells,
+    count_in,
+    disclosed,
+    larger_than,
+    pooled,
+    values,
+)
 from ..evaluation.metrics import SIGNIFICANCE_LEVEL
 from ..evaluation.tables import DATASETS, DETECTORS, FIGURES, TableRow
 from .paper import as_printed_percent
@@ -85,6 +97,18 @@ class WorkbookRow:
     detected: tuple[int, int]
 
 
+def whole(text: str) -> int:
+    """A workbook count, which must be a whole number.
+
+    Raises:
+        ValueError: The cell holds a fraction, as an averaged count would.
+    """
+    value = float(text)
+    if not value.is_integer():
+        raise ValueError(f"expected a whole count, found {text}")
+    return int(value)
+
+
 def read_workbook(path: Path) -> list[WorkbookRow]:
     """The counts behind Figs. 2-3 from the authors' `RQ1-overall.xlsx`.
 
@@ -102,7 +126,7 @@ def read_workbook(path: Path) -> list[WorkbookRow]:
                 for k in range(len(DETECTORS)):
                     row = first + k
                     detector = WORKBOOK_DETECTORS[cells[f"{detector_column}{row}"]]
-                    total_0, detected_0, total_1, detected_1 = (int(float(cells[f"{c}{row}"])) for c in columns)
+                    total_0, detected_0, total_1, detected_1 = (whole(cells[f"{c}{row}"]) for c in columns)
                     rows.append(WorkbookRow(attribute, dataset, detector, (total_0, total_1), (detected_0, detected_1)))
             except KeyError as e:
                 raise ValueError(f"{path.name}, sheet {sheet}: unexpected layout near row {first} ({e})") from None
@@ -117,6 +141,11 @@ def figure_rows(rows: list[TableRow]) -> dict[tuple[str, str, str], TableRow]:
 def check(figure: str, name: str, expected: str, ours: str) -> dict[str, str]:
     """One exact comparison line."""
     return {"figure": figure, "check": name, "expected": expected, "ours": ours, "matches": str(int(expected == ours))}
+
+
+def check_count(figure: str, name: str, theirs: int, ours: int) -> dict[str, str]:
+    """A comparison of box counts: written through `disclosed`, matched on the exact counts."""
+    return check(figure, name, disclosed(theirs), disclosed(ours)) | {"matches": str(int(theirs == ours))}
 
 
 def compare_counts(workbook: list[WorkbookRow], rows: list[TableRow]) -> list[dict[str, str]]:
@@ -169,12 +198,12 @@ def compare_small_boxes(sizes: dict[tuple[str, str], list[Size]], authors_dir: P
         theirs = larger_than(read_box_sizes(authors_dir / file, width_column, height_column), PAPER_SMALL_BOX)
         ours = larger_than(pooled(sizes, group), PAPER_SMALL_BOX)
         name = f"{group} boxes wider than {width:g} px or higher than {height:g} px"
-        lines.append(check("fig4", name, str(theirs), str(ours)))
+        lines.append(check_count("fig4", name, theirs, ours))
     return lines
 
 
 def compare_box_sizes(sizes: dict[tuple[str, str], list[Size]], authors_dir: Path) -> list[dict[str, str]]:
-    """Fig. 4: per group, the authors' boxes in each bin against ours, then the per-dataset counts.
+    """Fig. 4: per group and dimension, the authors' boxes in each of our cells against ours; then per dataset.
 
     The detected and undetected pedestrians of each dataset are compared with the row counts of the authors'
     per-dataset files.
@@ -182,19 +211,20 @@ def compare_box_sizes(sizes: dict[tuple[str, str], list[Size]], authors_dir: Pat
     Raises:
         AuthorsFileError: An authors' file is missing or malformed.
     """
+    theirs = {
+        group: read_box_sizes(authors_dir / file, width_column, height_column)
+        for group, (file, width_column, height_column) in AUTHORS_SIZE_FILES.items()
+    }
     lines: list[dict[str, str]] = []
-    for group, (file, width_column, height_column) in AUTHORS_SIZE_FILES.items():
-        theirs = binned(read_box_sizes(authors_dir / file, width_column, height_column))
-        ours = binned(pooled(sizes, group))
-        for width, height in sorted(theirs.keys() | ours.keys()):
-            name = f"{group} boxes {width}-{width + BIN_PIXELS} px wide, {height}-{height + BIN_PIXELS} px high"
-            lines.append(check("fig4", name, str(theirs.get((width, height), 0)), str(ours.get((width, height), 0))))
+    for cell in cells(sizes):
+        theirs_count = count_in(values(theirs[cell.group], cell.dimension), cell.low, cell.high)
+        name = f"{cell.group} boxes {cell.low}-{cell.high} px in {cell.dimension}"
+        lines.append(check_count("fig4", name, theirs_count, cell.count))
     for group in ("detected", "undetected"):
         for dataset in DATASETS:
             theirs_count = len(read_box_sizes(authors_dir / f"{group}_{dataset}.csv", "Height", "Width"))
-            lines.append(
-                check("fig4", f"{group} pedestrians, {dataset}", str(theirs_count), str(len(sizes[(group, dataset)])))
-            )
+            name = f"{group} pedestrians, {dataset}"
+            lines.append(check_count("fig4", name, theirs_count, len(sizes[(group, dataset)])))
     return lines
 
 

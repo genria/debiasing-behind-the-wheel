@@ -10,6 +10,7 @@ from pathlib import Path
 from dbtw.data.manifest import read_manifest
 from dbtw.detection import DETECTION_FILE_THRESHOLD
 from dbtw.evaluation.additional import CONFIDENCE
+from dbtw.evaluation.box_sizes import BIN_PIXELS, MIN_CELL, PAPER_SMALL_BOX
 from dbtw.evaluation.contrast import CONTRAST_LEVELS
 from dbtw.evaluation.matching import IOU_THRESHOLD, SCORE_THRESHOLD
 from dbtw.evaluation.metrics import SIGNIFICANCE_LEVEL
@@ -115,6 +116,11 @@ STATED_LIMITS: list[tuple[str, float]] = [
     (r"detections with a confidence above (\d+(?:\.\d+)?)", DETECTION_FILE_THRESHOLD),
     (r"by at most (\d+) pedestrians of that group", MAX_PEDESTRIAN_DIFFERENCE),
     (r"Wilson (\d+) % interval", CONFIDENCE * 100),
+    (r"(\d+) px steps merged", BIN_PIXELS),
+    (r"holds at least (\d+) boxes", MIN_CELL),
+    (r"\b1 to (\d+)\b", MIN_CELL - 1),
+    (r"(\d+) px high or \d+ px wide", PAPER_SMALL_BOX[1]),
+    (r"\d+ px high or (\d+) px wide", PAPER_SMALL_BOX[0]),
 ]
 WORDS = {"three": 3.0, "ten": 10.0}
 
