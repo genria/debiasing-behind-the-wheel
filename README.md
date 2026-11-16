@@ -263,6 +263,12 @@ Current outcome, from the committed tables:
   cells.
 - The contrast partition matches: the RMS contrast of all 5,933 images equals the authors' values to two
   decimals, and the three levels hold 1,163, 3,933 and 837 images, as in the paper's Table 5.
+- Figs. 2–4: every count behind Figs. 2–3 equals the authors' workbook, and our Fig. 4 groups equal the authors' Fig. 4
+  files bin by bin, except one EuroCity Persons daytime pedestrian that every detector detects in ours and not in
+  theirs. Two statements in the paper's text disagree with the authors' own files: their counts give six detectors,
+  not seven, with a significant gender gap on EuroCity Persons at night, and their files hold 6 children's and 2
+  undetected pedestrians' boxes above the size bound the paper states. `make parity` fails on the first two of these
+  three checks.
 - Layer 2: six of the eight ports pass. YOLOX and RetinaNet pair every one of the authors' detections within the
   tolerances. Faster R-CNN, Cascade R-CNN, CSP and MGAN leave between 0.006 % and 0.044 % of the detections outside
   an agreeing pair.
@@ -273,7 +279,8 @@ Current outcome, from the committed tables:
   allowance, and match every miss rate of Tables 7–10 to the printed digit. CSP and MGAN give 83 of 84: the one
   outside is the adult miss rate at 20 % in Table 11, which layer 1 also fails. ALFNet gives 76 and PRNet 21, and
   the Average row, which includes them, 44 of 72; all of those failures lie on a detector that fails layer 2. The
-  mean of the six detectors that pass layer 2 matches the mean of the paper's values for them in all 72 cells.
+  mean of the six detectors that pass layer 2 matches the mean of the paper's values for them in all 72 cells. In
+  Figs. 2–3, every value of the six reproduced detectors is within the allowance of the authors' counts.
 
 ### Figures
 
