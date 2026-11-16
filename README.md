@@ -252,3 +252,8 @@ Current outcome, from the committed tables:
   ALFNet and PRNet reproduce the authors' detections on CityPersons and EuroCity Persons, but not on BDD100K, so
   `make parity` fails on them: there, 27 % of ALFNet's detections disagree, and every one of PRNet's (D6). The
   authors do not say how they ran these two models on BDD100K.
+- Layer 3: YOLOX, RetinaNet, Faster R-CNN and Cascade R-CNN give every one of the paper's 84 values within the
+  allowance, and match every miss rate of Tables 7–10 to the printed digit. CSP and MGAN give 83 of 84: the one
+  outside is the adult miss rate at 20 % in Table 11, which layer 1 also fails. ALFNet gives 76 and PRNet 21, and
+  the Average row, which includes them, 44 of 72; all of those failures lie on a detector that fails layer 2. The
+  mean of the six detectors that pass layer 2 matches the mean of the paper's values for them in all 72 cells.

@@ -45,7 +45,7 @@ logger = logging.getLogger(__name__)
 # Fixed from the six detectors that pass layer 2, before ALFNet and PRNet were judged: their largest difference from
 # the paper in any MR cell of Tables 7-10 is 3 pedestrians (CSP), and YOLOX, RetinaNet, Faster R-CNN and Cascade
 # R-CNN match every cell exactly. The margin above 3 allows a detection near a threshold to change on another GPU.
-MAX_PEDESTRIAN_DIFFERENCE = 5  # ours (Q4)
+MAX_PEDESTRIAN_DIFFERENCE = 5  # ours
 PRINT_ROUNDING = 0.00005  # half of the paper's last printed digit, 0.01 %, as a fraction
 PASSING_AVERAGE = "average_layer2_passing"
 
