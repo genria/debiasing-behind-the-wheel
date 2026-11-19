@@ -41,6 +41,52 @@ NMS_IOU = 0.65  # checkpoint config, test_cfg nms iou_threshold
 BN_EPS = 0.001  # checkpoint config norm_cfg: MMDetection's YOLOX default, BN eps=0.001
 
 
+class IOUloss(nn.Module):
+    def __init__(self, reduction="none", loss_type="iou"):
+        super(IOUloss, self).__init__()
+        self.reduction = reduction
+        self.loss_type = loss_type
+
+    def forward(self, pred, target):
+        assert pred.shape[0] == target.shape[0]
+
+        pred = pred.view(-1, 4)
+        target = target.view(-1, 4)
+        tl = torch.max(
+            (pred[:, :2] - pred[:, 2:] / 2), (target[:, :2] - target[:, 2:] / 2)
+        )
+        br = torch.min(
+            (pred[:, :2] + pred[:, 2:] / 2), (target[:, :2] + target[:, 2:] / 2)
+        )
+
+        area_p = torch.prod(pred[:, 2:], 1)
+        area_g = torch.prod(target[:, 2:], 1)
+
+        en = (tl < br).type(tl.type()).prod(dim=1)
+        area_i = torch.prod(br - tl, 1) * en
+        area_u = area_p + area_g - area_i
+        iou = (area_i) / (area_u + 1e-16)
+
+        if self.loss_type == "iou":
+            loss = 1 - iou ** 2
+        elif self.loss_type == "giou":
+            c_tl = torch.min(
+                (pred[:, :2] - pred[:, 2:] / 2), (target[:, :2] - target[:, 2:] / 2)
+            )
+            c_br = torch.max(
+                (pred[:, :2] + pred[:, 2:] / 2), (target[:, :2] + target[:, 2:] / 2)
+            )
+            area_c = torch.prod(c_br - c_tl, 1)
+            giou = iou - (area_c - area_u) / area_c.clamp(1e-16)
+            loss = 1 - giou.clamp(min=-1.0, max=1.0)
+
+        if self.reduction == "mean":
+            loss = loss.mean()
+        elif self.reduction == "sum":
+            loss = loss.sum()
+
+        return loss
+
 class ConvBNSwish(nn.Module):
     """mmcv's `ConvModule` with batch norm and Swish: a convolution without bias, `.conv` and `.bn`."""
 
@@ -174,6 +220,8 @@ class YOLOXHead(nn.Module):
         """Build two 3x3 convolutions per branch and the three predictors, for each of the three levels."""
         super().__init__()
         levels = range(len(STRIDES))
+        self.use_l1 = False
+        self.decode_in_inference = True
         self.multi_level_cls_convs = nn.ModuleList(
             nn.Sequential(ConvBNSwish(320, 320, 3), ConvBNSwish(320, 320, 3)) for _ in levels
         )
@@ -184,20 +232,246 @@ class YOLOXHead(nn.Module):
         self.multi_level_conv_reg = nn.ModuleList(nn.Conv2d(320, 4, 1) for _ in levels)
         self.multi_level_conv_obj = nn.ModuleList(nn.Conv2d(320, 1, 1) for _ in levels)
 
-    def forward(self, levels: list[torch.Tensor]) -> list[tuple[torch.Tensor, torch.Tensor, torch.Tensor]]:
+        self.l1_loss = nn.L1Loss(reduction="none")
+        self.bcewithlog_loss = nn.BCEWithLogitsLoss(reduction="none")
+        self.iou_loss = IOUloss(reduction="none")
+
+
+    def forward(self, levels: list[torch.Tensor], labels=None, imgs=None) -> list[tuple[torch.Tensor, torch.Tensor, torch.Tensor]]:
         """Per level: class logits (1, 80, H, W), box values (1, 4, H, W), objectness logits (1, 1, H, W)."""
-        outputs: list[tuple[torch.Tensor, torch.Tensor, torch.Tensor]] = []
-        for i, x in enumerate(levels):
-            cls_feat = self.multi_level_cls_convs[i](x)
-            reg_feat = self.multi_level_reg_convs[i](x)
-            outputs.append(
-                (
-                    self.multi_level_conv_cls[i](cls_feat),
-                    self.multi_level_conv_reg[i](reg_feat),
-                    self.multi_level_conv_obj[i](reg_feat),
-                )
+        outputs, origin_preds, x_shifts, y_shifts, expanded_strides = [], [], [], [], []
+
+        for k (x, stride) in enumerate(zip(levels, STRIDES, strict=True)):
+            cls_feat = self.multi_level_cls_convs[k](x)
+            reg_feat = self.multi_level_reg_convs[k](x)
+
+            cls_output = self.multi_level_conv_cls[k](cls_feat)
+            reg_output = self.multi_level_conv_reg[k](reg_feat)
+            obj_output = self.multi_level_conv_obj[k](reg_feat)
+
+            if self.training:
+                output = torch.cat([reg_output, obj_output, cls_output], 1)
+                output, grid = self.get_output_and_grid(output, stride)
+
+                x_shifts.append(grid[:, :, 0])
+                y_shifts.append(grid[:, :, 1])
+
+                expanded_strides.append(torch.full((1, grid.shape[1]), float(stride), device=x.device, dtype=x.dtype))
+
+                if self.use_l1:
+                    b, _, h, w = reg_output.shape
+                    origin_preds.append(reg_output.permute(0, 2, 3, 1).reshape(b, h*w, 4).clone())
+
+            else:
+                output = torch.cat([reg_output, obj_output.sigmoid(), cls_output.sigmoid()], 1)
+
+            outputs.append(output)
+
+        if self.training:
+            return self.get_losses(
+                imgs, x_shifts, y_shifts, expanded_strides, labels,
+                torch.cat(outputs, 1), origin_preds, dtype=levels[0].dtype,
             )
-        return outputs
+
+        self.hw = [o.shape[-2:] for o in outputs]
+        out = torch.cat([o.flatten(start_dim=2) for o in outputs], dim=2).permute(0, 2, 1)
+        return self.decode_outputs(out) if self.decode_in_inference else out
+        
+        # outputs: list[tuple[torch.Tensor, torch.Tensor, torch.Tensor]] = []
+        
+        # for i, x in enumerate(levels):
+        #     cls_feat = self.multi_level_cls_convs[i](x)
+        #     reg_feat = self.multi_level_reg_convs[i](x)
+        #     outputs.append(
+        #         (
+        #             self.multi_level_conv_cls[i](cls_feat),
+        #             self.multi_level_conv_reg[i](reg_feat),
+        #             self.multi_level_conv_obj[i](reg_feat),
+        #         )
+        #     )
+        # return outputs
+
+    
+    def get_output_and_grid(self, output, stride):
+        b, _, h, w = output.shape
+        yv, xv = torch.meshgrid(torch.arange(h, device=output.device), torch.arange(w, device=output.device), indexing="ij")
+        grid = torch.stack((xv, yv), 2).view(1, h * w, 2).to(output.dtype)
+        output = output.permute(0, 2, 3, 1).reshape(b, h * w, 5 + NUM_CLASSES)  # n_anchors == 1
+        xy = (output[..., :2] + grid) * stride
+        wh = torch.exp(output[..., 2:4]) * stride
+        return torch.cat([xy, wh, output[..., 4:]], -1), grid
+
+    def decode_outputs(self, outputs):
+        grids, strides = [], []
+        for (h, w), stride in zip(self.hw, STRIDES, strict=True):
+            yv, xv = torch.meshgrid(torch.arange(h), torch.arange(w), indexing="ij")
+            grids.append(torch.stack((xv, yv), 2).view(1, -1, 2))
+            strides.append(torch.full((1, h * w, 1), float(stride)))
+        grids = torch.cat(grids, 1).to(outputs.device, outputs.dtype)
+        strides = torch.cat(strides, 1).to(outputs.device, outputs.dtype)
+        xy = (outputs[..., :2] + grids) * strides
+        wh = torch.exp(outputs[..., 2:4]) * strides
+        return torch.cat([xy, wh, outputs[..., 4:]], -1)
+
+    def get_losses(
+        self,
+        imgs,
+        x_shifts,
+        y_shifts,
+        expanded_strides,
+        labels,
+        outputs,
+        origin_preds,
+        dtype,
+    ):
+        bbox_preds = outputs[:, :, :4]  # [batch, n_anchors_all, 4]
+        obj_preds = outputs[:, :, 4:5]  # [batch, n_anchors_all, 1]
+        cls_preds = outputs[:, :, 5:]  # [batch, n_anchors_all, n_cls]
+
+        # calculate targets
+        nlabel = (labels.sum(dim=2) > 0).sum(dim=1)  # number of objects
+
+        total_num_anchors = outputs.shape[1]
+        x_shifts = torch.cat(x_shifts, 1)  # [1, n_anchors_all]
+        y_shifts = torch.cat(y_shifts, 1)  # [1, n_anchors_all]
+        expanded_strides = torch.cat(expanded_strides, 1)
+        if self.use_l1:
+            origin_preds = torch.cat(origin_preds, 1)
+
+        cls_targets = []
+        reg_targets = []
+        l1_targets = []
+        obj_targets = []
+        fg_masks = []
+
+        num_fg = 0.0
+        num_gts = 0.0
+
+        for batch_idx in range(outputs.shape[0]):
+            num_gt = int(nlabel[batch_idx])
+            num_gts += num_gt
+            if num_gt == 0:
+                cls_target = outputs.new_zeros((0, self.num_classes))
+                reg_target = outputs.new_zeros((0, 4))
+                l1_target = outputs.new_zeros((0, 4))
+                obj_target = outputs.new_zeros((total_num_anchors, 1))
+                fg_mask = outputs.new_zeros(total_num_anchors).bool()
+            else:
+                gt_bboxes_per_image = labels[batch_idx, :num_gt, 1:5]
+                gt_classes = labels[batch_idx, :num_gt, 0]
+                bboxes_preds_per_image = bbox_preds[batch_idx]
+
+                try:
+                    (
+                        gt_matched_classes,
+                        fg_mask,
+                        pred_ious_this_matching,
+                        matched_gt_inds,
+                        num_fg_img,
+                    ) = self.get_assignments(  # noqa
+                        batch_idx,
+                        num_gt,
+                        gt_bboxes_per_image,
+                        gt_classes,
+                        bboxes_preds_per_image,
+                        expanded_strides,
+                        x_shifts,
+                        y_shifts,
+                        cls_preds,
+                        obj_preds,
+                    )
+                except RuntimeError as e:
+                    # TODO: the string might change, consider a better way
+                    if "CUDA out of memory. " not in str(e):
+                        raise  # RuntimeError might not caused by CUDA OOM
+
+                    print(
+                        "OOM RuntimeError is raised due to the huge memory cost during label assignment. \
+                           CPU mode is applied in this batch. If you want to avoid this issue, \
+                           try to reduce the batch size or image size."
+                    )
+                    torch.cuda.empty_cache()
+                    (
+                        gt_matched_classes,
+                        fg_mask,
+                        pred_ious_this_matching,
+                        matched_gt_inds,
+                        num_fg_img,
+                    ) = self.get_assignments(  # noqa
+                        batch_idx,
+                        num_gt,
+                        gt_bboxes_per_image,
+                        gt_classes,
+                        bboxes_preds_per_image,
+                        expanded_strides,
+                        x_shifts,
+                        y_shifts,
+                        cls_preds,
+                        obj_preds,
+                        "cpu",
+                    )
+
+                torch.cuda.empty_cache()
+                num_fg += num_fg_img
+
+                cls_target = F.one_hot(
+                    gt_matched_classes.to(torch.int64), self.num_classes
+                ) * pred_ious_this_matching.unsqueeze(-1)
+                obj_target = fg_mask.unsqueeze(-1)
+                reg_target = gt_bboxes_per_image[matched_gt_inds]
+                if self.use_l1:
+                    l1_target = self.get_l1_target(
+                        outputs.new_zeros((num_fg_img, 4)),
+                        gt_bboxes_per_image[matched_gt_inds],
+                        expanded_strides[0][fg_mask],
+                        x_shifts=x_shifts[0][fg_mask],
+                        y_shifts=y_shifts[0][fg_mask],
+                    )
+
+            cls_targets.append(cls_target)
+            reg_targets.append(reg_target)
+            obj_targets.append(obj_target.to(dtype))
+            fg_masks.append(fg_mask)
+            if self.use_l1:
+                l1_targets.append(l1_target)
+
+        cls_targets = torch.cat(cls_targets, 0)
+        reg_targets = torch.cat(reg_targets, 0)
+        obj_targets = torch.cat(obj_targets, 0)
+        fg_masks = torch.cat(fg_masks, 0)
+        if self.use_l1:
+            l1_targets = torch.cat(l1_targets, 0)
+
+        num_fg = max(num_fg, 1)
+        loss_iou = (
+            self.iou_loss(bbox_preds.view(-1, 4)[fg_masks], reg_targets)
+        ).sum() / num_fg
+        loss_obj = (
+            self.bcewithlog_loss(obj_preds.view(-1, 1), obj_targets)
+        ).sum() / num_fg
+        loss_cls = (
+            self.bcewithlog_loss(
+                cls_preds.view(-1, self.num_classes)[fg_masks], cls_targets
+            )
+        ).sum() / num_fg
+        if self.use_l1:
+            loss_l1 = (
+                self.l1_loss(origin_preds.view(-1, 4)[fg_masks], l1_targets)
+            ).sum() / num_fg
+        else:
+            loss_l1 = 0.0
+
+        reg_weight = 5.0
+        loss = reg_weight * loss_iou + loss_obj + loss_cls + loss_l1
+
+        return (
+            loss,
+            reg_weight * loss_iou,
+            loss_obj,
+            loss_cls,
+            loss_l1,
+            num_fg / max(num_gts, 1),
+        )
 
 
 class YOLOX(nn.Module):
@@ -210,9 +484,26 @@ class YOLOX(nn.Module):
         self.neck = YOLOXPAFPN()
         self.bbox_head = YOLOXHead()
 
-    def forward(self, x: torch.Tensor) -> list[tuple[torch.Tensor, torch.Tensor, torch.Tensor]]:
+    def forward(self, x: torch.Tensor, targets = None) -> list[tuple[torch.Tensor, torch.Tensor, torch.Tensor]]:
         """The head's outputs per level for a (1, 3, 640, 640) image."""
-        return self.bbox_head(self.neck(self.backbone(x)))
+        fpn_outs = self.neck(self.backbone(x))
+
+        if self.training and targets is not None:
+            loss, iou_loss, conf_loss, cls_loss, l1_loss, num_fg = self.bbox_head(fpn_outs, targets, x)
+
+            outputs = {
+                "total_loss": loss,
+                "iou_loss": iou_loss,
+                "l1_loss": l1_loss,
+                "conf_loss": conf_loss,
+                "cls_loss": cls_loss,
+                "num_fg": num_fg,
+            }
+        else:
+            outputs = self.head(fpn_outs)
+
+        return outputs
+        # return self.bbox_head(self.neck(self.backbone(x)))
 
 
 def build() -> YOLOX:
