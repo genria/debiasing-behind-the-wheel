@@ -90,6 +90,7 @@ def lr_at(it: int, base_lr, iters_per_epoch) -> float:
 def train_yolox_complex(model, weights, dataset_dir, output_dir, epochs, batch_size, device, age_debiasing_ratio=1):
     device_type = torch.device(device).type
     load_weights(model, weights, device)
+    model.to(device)
     
     # BatchNorm settings YOLOX uses (eps 1e-3, momentum 0.03).
     for m in model.modules():
@@ -150,6 +151,8 @@ def train_yolox_complex(model, weights, dataset_dir, output_dir, epochs, batch_s
 
             # get loss and do backward pass
             loss = outputs["total_loss"]
+            loss = torch.where(targets[:, 0] == 1, loss * age_debiasing_ratio, loss * (1.0 / age_debiasing_ratio))
+
 
             optimizer.zero_grad(set_to_none=True)
             scaler.scale(loss).backward()
@@ -189,8 +192,9 @@ def train_yolox_complex(model, weights, dataset_dir, output_dir, epochs, batch_s
 
 
 
-def train_yolox_simple(model, weights, dataset_dir, output_dir, epochs, batch_size, device, age_debiasing_ratio=1):
+def train_yolox_simple(model, weights, dataset_dir, output_dir, epochs, batch_size, device, age_debiasing_ratio=1.0):
     load_weights(model, weights, device)
+    model.to(device)
     
     # BatchNorm settings YOLOX uses (eps 1e-3, momentum 0.03).
     for m in model.modules():
@@ -228,7 +232,7 @@ def train_yolox_simple(model, weights, dataset_dir, output_dir, epochs, batch_si
 
     # EMA -> copy to average into
     ema = AveragedModel(model, multi_avg_fn=get_ema_multi_avg_fn(0.999), use_buffers=True)
-    save_path = output_dir / "yolox_finetuned/pth"
+    save_path = output_dir / "yolox_finetuned.pth"
 
     for epoch in epochs:
         epoch_loss = 0.0
@@ -245,6 +249,8 @@ def train_yolox_simple(model, weights, dataset_dir, output_dir, epochs, batch_si
             outputs = model(images, targets)
 
             loss = outputs["total_loss"]
+
+            loss = torch.where(targets[:, 0] == 1, loss * age_debiasing_ratio, loss * (1.0 / age_debiasing_ratio))
 
             optimizer.zero_grad()
             loss.backward()
@@ -292,11 +298,8 @@ def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     yolox_model = yolox.build()
-    state = torch.load(yolox_weights, map_location="cpu", weights_only=True)
-    yolox_model.load_state_dict(state)
-    yolox_model.to(device)
 
-    train(yolox_model, nuimages_dir, output_dir, None, args.num_epochs, args.batch_size, device)
+    train_yolox_simple(yolox_model, yolox_weights, nuimages_dir, output_dir, args.num_epochs, args.batch_size, device)
 
 if __name__ == "__main__":
     main()
