@@ -10,19 +10,28 @@ a folder directly containing `train` and `test`. Each label line is YOLO format,
 `class x_center y_center width height`. There is a single class, 0 = child.
 """
 
+
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import cv2
+import csv
 import numpy as np
 import torch
 from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
 from nuimages import NuImages
 
 class NuImagesDataset(Dataset):
-    def __init__(self, root: str | Path, split: str, preproc: bool):
+    def __init__(self, root: str | Path, split: str, preproc: bool, person_only: bool = False,):
         self.root = Path(root)
+        label_file = self.root / f"{split}_label_inspection.csv"
+
+        with open(label_file, newline="", encoding="utf-8-sig") as f:
+            self.day_night_labels = {
+                 row["filename"].replace("\\", "/"): row["label"]
+                 for row in csv.DictReader(f)
+         }
         self.nuim = NuImages(
             dataroot=str(root),
             version=f"v1.0-{split}",
@@ -30,6 +39,7 @@ class NuImagesDataset(Dataset):
         )
 
         self.preproc = preproc
+        self.person_only = person_only
         self.adult_classes = [
             "human.pedestrian.adult",
             "human.pedestrian.construction_worker",
@@ -86,12 +96,12 @@ class NuImagesDataset(Dataset):
         image_path = self.root / sample["filename"]
 
         image = cv2.imread(str(image_path))
-        image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+       # image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
 
         h, w = image.shape[:2]
 
         bboxes, classes = [], []
-        print(sample["token"])
+        #print(sample["token"])
         for ann in self.anns_per_img[sample["token"]]:
             category = self.nuim.get("category", ann["category_token"])
 
@@ -108,39 +118,118 @@ class NuImagesDataset(Dataset):
         bboxes = np.array(bboxes)
         classes = np.array(classes)
         targets = self._convert_labels(classes, bboxes)
+
+
+
+#  to detect pedestrians map adult & child to COCO person(0)
+        if self.person_only and targets.numel() > 0:
+            targets[:, 0] = 0
         
         if self.preproc:
-            pass
+            input_size = 640
+
+            h, w = image.shape[:2]
+            scale = min(input_size / h, input_size / w)
+
+            new_w = int(w * scale)
+            new_h = int(h * scale)
+
+            resized = cv2.resize(image, (new_w, new_h), interpolation=cv2.INTER_LINEAR
+            )
+
+            padded = np.full(
+             (input_size, input_size, 3),
+              114,
+              dtype=np.uint8
+            )
+
+            padded[:new_h, :new_w] = resized
+            image = padded
+
+    # Scale bounding boxes
+            targets[:, 1:5] *= scale
+
+# Convert image to PyTorch tensor
+        image = torch.from_numpy(
+            image.transpose(2, 0, 1).copy()
+        ).float()
 
         return image, targets
 
-    def get_weighted_sampler(self):
-        
-        num_adults = 0
-        num_childs = 0
-        for sample in self.samples:
-            for ann in self.anns_per_img[sample["token"]]:
-                category = self.nuim.get("category", ann["category_token"])
-                name = category["name"]
 
-                if name in self.adult_classes: num_adults += 1
-                if name in self.child_classes: num_childs += 1
+
+  
+    
+    def get_weighted_sampler(self):
+        num_adults = 0
+        num_children = 0
+        sample_classes = []
+
+        for sample in self.samples:
+            classes = set()
+
+            for ann in self.anns_per_img[sample["token"]]:
+                name = self.nuim.get(
+                    "category", ann["category_token"]
+                )["name"]
+
+                if name in self.adult_classes:
+                    num_adults += 1
+                    classes.add(0)
+
+                if name in self.child_classes:
+                    num_children += 1
+                    classes.add(1)
+
+            sample_classes.append(classes)
 
         class_weights = {
-            0: 1.0 / num_adults,
-            1: 1.0 / num_childs
+            0: 1.0 / max(num_adults, 1),
+            1: 1.0 / max(num_children, 1),
         }
 
         sample_weights = torch.tensor(
-            [class_weights[label] for label in self.labels],
-            dtype=torch.float
+            [
+                max(class_weights[c] for c in classes)
+                for classes in sample_classes
+            ],
+            dtype=torch.float,
         )
 
         return WeightedRandomSampler(
             weights=sample_weights,
             num_samples=len(sample_weights),
-            replacement=True
+            replacement=True,
         )
+
+    
+    #def get_day_night_sampler(self):
+        # labels = [
+            # self.day_night_labels[
+                # sample["filename"].replace("\\", "/")
+            # ]
+           #  for sample in self.samples
+         #]
+
+       #  counts = {
+         #    "day": labels.count("day"),
+           #  "night": labels.count("night"),
+       #  }
+
+       #  if counts["day"] == 0 or counts["night"] == 0:
+           #  raise ValueError("Both day and night images are required.")
+
+        # sample_weights = torch.tensor(
+          #  [1.0 / counts[label] for label in labels],
+          # dtype=torch.double,
+       # )
+
+      #  return WeightedRandomSampler(
+          #  weights=sample_weights,
+          #  num_samples=len(self.samples),
+          #  replacement=True,
+       # ) 
+
 
     def _convert_labels(self, classes, bboxes):
         w, h = bboxes[:, 2] - bboxes[:, 0], bboxes[:, 3] - bboxes[:, 1]
@@ -156,4 +245,20 @@ class NuImagesDataset(Dataset):
         labels[:, 4] = torch.from_numpy(h[order])
 
         return labels
-        
+
+def yolox_collate_fn(batch):
+    images, targets = zip(*batch)
+
+    images = torch.stack(images, dim=0)
+
+    max_boxes = max(t.shape[0] for t in targets)
+
+    padded_targets = torch.zeros(
+        (len(targets), max_boxes, 5),
+        dtype=torch.float32
+    )
+
+    for i, target in enumerate(targets):
+        padded_targets[i, :target.shape[0]] = target
+
+    return images, padded_targets   

@@ -4,6 +4,7 @@ import math
 import copy
 import random
 import torch
+import torch.nn as nn
 import numpy as np
 import argparse
 from pathlib import Path
@@ -15,7 +16,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
 from .detectors import yolox
-from .data.dataset_loader import NuImagesDataset
+from .data.dataset_loader import NuImagesDataset, yolox_collate_fn
 
 SEED = 0 
 
@@ -101,13 +102,24 @@ def train_yolox_complex(model, weights, dataset_dir, output_dir, epochs, batch_s
 
    
     # load training data
-    training_dataset = NuImagesDataset(root=dataset_dir, split="train", preproc=False)
-    weight_sampler = training_dataset.get_weighted_sampler()
-    training_dataloader = DataLoader(training_dataset, batch_size, sampler=weight_sampler, pin_memory=True)
+    training_dataset = NuImagesDataset(
+    root=dataset_dir,
+    split="train",
+    preproc=True,
+    person_only=True
+)
+
+    training_dataloader = DataLoader(
+    training_dataset,
+    batch_size=batch_size,
+    shuffle=True,
+    collate_fn=yolox_collate_fn,
+    pin_memory=True
+)
 
 
     # calculate iteration counts for learning rate scehduler
-    iters_per_epoch = len(loader)
+    iters_per_epoch = len(training_dataloader)
     total_iters = epochs * iters_per_epoch
 
 
@@ -219,8 +231,9 @@ def train_yolox_simple(model, weights, dataset_dir, output_dir, epochs, batch_si
     )
 
     # Warm up linearly, then cosine down. Stepped every iteration (not every epoch) so the warmup works.
-    total_steps = epochs * len(loader)
-    warmup_steps = warmup_epochs * len(loader)
+    total_steps = epochs * len(training_dataloader)
+    warmup_epochs = 1 if epochs > 1 else 0
+    warmup_steps = warmup_epochs * len(training_dataloader)
     scheduler = SequentialLR(
         optimizer,
         schedulers=[
@@ -231,10 +244,19 @@ def train_yolox_simple(model, weights, dataset_dir, output_dir, epochs, batch_si
     )
 
     # EMA -> copy to average into
-    ema = AveragedModel(model, multi_avg_fn=get_ema_multi_avg_fn(0.999), use_buffers=True)
-    save_path = output_dir / "yolox_finetuned.pth"
+    ema = AveragedModel(
+        model,
+        multi_avg_fn=get_ema_multi_avg_fn(0.999),
+        use_buffers=True
+    )
 
-    for epoch in epochs:
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    save_path = output_dir / "yolox_baseline.pth"
+
+    for epoch in range(epochs):
+        model.train()
         epoch_loss = 0.0
 
         loss_box = 0.0
@@ -244,13 +266,14 @@ def train_yolox_simple(model, weights, dataset_dir, output_dir, epochs, batch_si
         loss_total = 0.0
 
         for batch_idx, (images, targets) in enumerate(training_dataloader):
-            images.to(device)
+            images = images.to(device, non_blocking=True)
+            targets = targets.to(device, non_blocking=True)
 
             outputs = model(images, targets)
 
             loss = outputs["total_loss"]
 
-            loss = torch.where(targets[:, 0] == 1, loss * age_debiasing_ratio, loss * (1.0 / age_debiasing_ratio))
+            #loss = torch.where(targets[:, 0] == 1, loss * age_debiasing_ratio, loss * (1.0 / age_debiasing_ratio))
 
             optimizer.zero_grad()
             loss.backward()
@@ -259,19 +282,28 @@ def train_yolox_simple(model, weights, dataset_dir, output_dir, epochs, batch_si
             ema.update_parameters(model)
 
 
-            loss_total += outputs['total_loss']
-            loss_box += outputs['iou_loss']
-            loss_obj += outputs['conf_loss']
-            loss_cls += outputs['cls_loss']
-            loss_l1 += outputs['l1_loss']
+            loss_total += float(outputs["total_loss"].detach())
+            loss_box += float(outputs["iou_loss"].detach())
+            loss_obj += float(outputs["conf_loss"].detach())
+            loss_cls += float(outputs["cls_loss"].detach())
+            loss_l1 += float(outputs["l1_loss"].detach()) if torch.is_tensor(outputs["l1_loss"]) else float(outputs["l1_loss"])
 
             if batch_idx % 20 == 0:
-                print(f"Epoch [{epoch + 1}/{epochs}] Batch [{batch_idx}/{len(loader)}] Loss: {total.item():.4f}")
+               print(
+                   f"Epoch [{epoch + 1}/{epochs}] "
+                   f"Batch [{batch_idx + 1}/{len(training_dataloader)}] "
+                   f"Loss: {loss.item():.4f}"
+                ) 
 
         n = len(training_dataloader)
+       
         print(
-            f"Epoch {epoch + 1}: total {sums['total'] / n:.3f} box {sums['box'] / n:.3f} "
-            f"obj {sums['obj'] / n:.3f} cls {sums['cls'] / n:.3f} l1 {sums['l1'] / n:.3f} "
+            f"Epoch {epoch + 1}: "
+            f"total {loss_total / n:.3f} "
+            f"box {loss_box / n:.3f} "
+            f"obj {loss_obj / n:.3f} "
+            f"cls {loss_cls / n:.3f} "
+            f"l1 {loss_l1 / n:.3f} "
             f"lr {optimizer.param_groups[0]['lr']:.2e}"
         )
         torch.save(ema.module.state_dict(), save_path)

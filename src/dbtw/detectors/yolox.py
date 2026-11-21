@@ -205,11 +205,24 @@ class YOLOXPAFPN(nn.Module):
         """Fuse the three backbone outputs; return 320-channel maps at strides 8, 16, 32."""
         c3, c4, c5 = inputs
         reduced5 = self.reduce_layers[0](c5)
-        top4 = self.top_down_blocks[0](torch.cat([F.interpolate(reduced5, scale_factor=2.0), c4], 1))
+        top4 = self.top_down_blocks[0](torch.cat([F.interpolate(reduced5, size=c4.shape[2:], mode="nearest"), c4], 1))
         reduced4 = self.reduce_layers[1](top4)
-        out3 = self.top_down_blocks[1](torch.cat([F.interpolate(reduced4, scale_factor=2.0), c3], 1))
-        out4 = self.bottom_up_blocks[0](torch.cat([self.downsamples[0](out3), reduced4], 1))
-        out5 = self.bottom_up_blocks[1](torch.cat([self.downsamples[1](out4), reduced5], 1))
+        out3 = self.top_down_blocks[1](
+             torch.cat([F.interpolate(reduced4, size=c3.shape[2:], mode="nearest"), c3], 1)
+        )
+        out4 = self.bottom_up_blocks[0](
+            torch.cat([
+                F.interpolate(self.downsamples[0](out3), size=reduced4.shape[2:], mode="nearest"),
+                reduced4
+            ], dim=1)
+        )
+
+        out5 = self.bottom_up_blocks[1](
+             torch.cat([
+                 F.interpolate(self.downsamples[1](out4), size=reduced5.shape[2:], mode="nearest"),
+                 reduced5
+             ], dim=1)
+        )
         return [conv(x) for conv, x in zip(self.out_convs, (out3, out4, out5), strict=True)]
 
 
@@ -219,6 +232,7 @@ class YOLOXHead(nn.Module):
     def __init__(self):
         """Build two 3x3 convolutions per branch and the three predictors, for each of the three levels."""
         super().__init__()
+        self.num_classes = NUM_CLASSES
         levels = range(len(STRIDES))
         self.use_l1 = False
         self.decode_in_inference = True
@@ -238,10 +252,23 @@ class YOLOXHead(nn.Module):
 
 
     def forward(self, levels: list[torch.Tensor], labels=None, imgs=None) -> list[tuple[torch.Tensor, torch.Tensor, torch.Tensor]]:
+        if not self.training:
+            outputs = []
+            for k, x in enumerate(levels):
+                cls_feat = self.multi_level_cls_convs[k](x)
+                reg_feat = self.multi_level_reg_convs[k](x)
+
+                outputs.append((
+                    self.multi_level_conv_cls[k](cls_feat),
+                    self.multi_level_conv_reg[k](reg_feat),
+                    self.multi_level_conv_obj[k](reg_feat),
+                ))
+
+            return outputs
         """Per level: class logits (1, 80, H, W), box values (1, 4, H, W), objectness logits (1, 1, H, W)."""
         outputs, origin_preds, x_shifts, y_shifts, expanded_strides = [], [], [], [], []
 
-        for k (x, stride) in enumerate(zip(levels, STRIDES, strict=True)):
+        for k, (x, stride) in enumerate(zip(levels, STRIDES, strict=True)):
             cls_feat = self.multi_level_cls_convs[k](x)
             reg_feat = self.multi_level_reg_convs[k](x)
 
@@ -249,49 +276,24 @@ class YOLOXHead(nn.Module):
             reg_output = self.multi_level_conv_reg[k](reg_feat)
             obj_output = self.multi_level_conv_obj[k](reg_feat)
 
-            if self.training:
-                output = torch.cat([reg_output, obj_output, cls_output], 1)
-                output, grid = self.get_output_and_grid(output, stride)
-
-                x_shifts.append(grid[:, :, 0])
-                y_shifts.append(grid[:, :, 1])
-
-                expanded_strides.append(torch.full((1, grid.shape[1]), float(stride), device=x.device, dtype=x.dtype))
-
-                if self.use_l1:
-                    b, _, h, w = reg_output.shape
-                    origin_preds.append(reg_output.permute(0, 2, 3, 1).reshape(b, h*w, 4).clone())
-
-            else:
-                output = torch.cat([reg_output, obj_output.sigmoid(), cls_output.sigmoid()], 1)
+            output = torch.cat([reg_output, obj_output, cls_output], 1)
+            output, grid = self.get_output_and_grid(output, stride)
+            x_shifts.append(grid[:, :, 0])
+            y_shifts.append(grid[:, :, 1])
+            expanded_strides.append(
+                torch.full((1, grid.shape[1]), float(stride), device=x.device, dtype=x.dtype)
+            )
+            if self.use_l1:
+                b, _, h, w = reg_output.shape
+                origin_preds.append(reg_output.permute(0, 2, 3, 1).reshape(b, h * w, 4).clone())
 
             outputs.append(output)
 
-        if self.training:
-            return self.get_losses(
-                imgs, x_shifts, y_shifts, expanded_strides, labels,
-                torch.cat(outputs, 1), origin_preds, dtype=levels[0].dtype,
-            )
+        return self.get_losses(
+            imgs, x_shifts, y_shifts, expanded_strides, labels,
+            torch.cat(outputs, 1), origin_preds, dtype=levels[0].dtype,
+        )
 
-        self.hw = [o.shape[-2:] for o in outputs]
-        out = torch.cat([o.flatten(start_dim=2) for o in outputs], dim=2).permute(0, 2, 1)
-        return self.decode_outputs(out) if self.decode_in_inference else out
-        
-        # outputs: list[tuple[torch.Tensor, torch.Tensor, torch.Tensor]] = []
-        
-        # for i, x in enumerate(levels):
-        #     cls_feat = self.multi_level_cls_convs[i](x)
-        #     reg_feat = self.multi_level_reg_convs[i](x)
-        #     outputs.append(
-        #         (
-        #             self.multi_level_conv_cls[i](cls_feat),
-        #             self.multi_level_conv_reg[i](reg_feat),
-        #             self.multi_level_conv_obj[i](reg_feat),
-        #         )
-        #     )
-        # return outputs
-
-    
     def get_output_and_grid(self, output, stride):
         b, _, h, w = output.shape
         yv, xv = torch.meshgrid(torch.arange(h, device=output.device), torch.arange(w, device=output.device), indexing="ij")
@@ -313,6 +315,131 @@ class YOLOXHead(nn.Module):
         wh = torch.exp(outputs[..., 2:4]) * strides
         return torch.cat([xy, wh, outputs[..., 4:]], -1)
 
+    def get_in_boxes_info(
+        self, gt_bboxes_per_image, expanded_strides, x_shifts, y_shifts,
+        total_num_anchors, num_gt, center_radius=2.5,
+    ):
+        strides = expanded_strides[0]
+        x_centers = (x_shifts[0] + 0.5) * strides
+        y_centers = (y_shifts[0] + 0.5) * strides
+        gt_xy = gt_bboxes_per_image[:, :2]
+        gt_wh = gt_bboxes_per_image[:, 2:]
+
+        left = gt_xy[:, 0:1] - gt_wh[:, 0:1] / 2
+        right = gt_xy[:, 0:1] + gt_wh[:, 0:1] / 2
+        top = gt_xy[:, 1:2] - gt_wh[:, 1:2] / 2
+        bottom = gt_xy[:, 1:2] + gt_wh[:, 1:2] / 2
+        is_in_boxes = (
+            (x_centers[None, :] > left)
+            & (x_centers[None, :] < right)
+            & (y_centers[None, :] > top)
+            & (y_centers[None, :] < bottom)
+        )
+
+        radius = center_radius * strides
+        is_in_centers = (
+            (x_centers[None, :] > gt_xy[:, 0:1] - radius)
+            & (x_centers[None, :] < gt_xy[:, 0:1] + radius)
+            & (y_centers[None, :] > gt_xy[:, 1:2] - radius)
+            & (y_centers[None, :] < gt_xy[:, 1:2] + radius)
+        )
+        fg_mask = is_in_boxes.any(dim=0) | is_in_centers.any(dim=0)
+        is_in_boxes_and_center = is_in_boxes[:, fg_mask] & is_in_centers[:, fg_mask]
+        return fg_mask, is_in_boxes_and_center
+
+    @torch.no_grad()
+    def dynamic_k_matching(self, cost, pair_wise_ious, gt_classes, num_gt, fg_mask):
+        matching_matrix = torch.zeros_like(cost)
+        candidate_k = min(10, pair_wise_ious.shape[1])
+        topk_ious, _ = torch.topk(pair_wise_ious, candidate_k, dim=1)
+        dynamic_ks = torch.clamp(topk_ious.sum(1).int(), min=1)
+
+        for gt_idx in range(num_gt):
+            _, pos_idx = torch.topk(cost[gt_idx], k=int(dynamic_ks[gt_idx]), largest=False)
+            matching_matrix[gt_idx, pos_idx] = 1.0
+
+        multiple_match_mask = matching_matrix.sum(0) > 1
+        if multiple_match_mask.any():
+            _, cost_argmin = cost[:, multiple_match_mask].min(dim=0)
+            matching_matrix[:, multiple_match_mask] = 0.0
+            matching_matrix[cost_argmin, multiple_match_mask] = 1.0
+
+        fg_mask_inboxes = matching_matrix.sum(0) > 0
+        num_fg = int(fg_mask_inboxes.sum().item())
+        fg_mask[fg_mask.clone()] = fg_mask_inboxes
+        matched_gt_inds = matching_matrix[:, fg_mask_inboxes].argmax(0)
+        gt_matched_classes = gt_classes[matched_gt_inds]
+        pred_ious_this_matching = (matching_matrix * pair_wise_ious).sum(0)[fg_mask_inboxes]
+        return num_fg, gt_matched_classes, pred_ious_this_matching, matched_gt_inds
+
+    @torch.no_grad()
+    def get_assignments(
+        self, batch_idx, num_gt, gt_bboxes_per_image, gt_classes,
+        bboxes_preds_per_image, expanded_strides, x_shifts, y_shifts,
+        cls_preds, obj_preds, mode="gpu",
+    ):
+        original_device = bboxes_preds_per_image.device
+        if mode == "cpu":
+            gt_bboxes_per_image = gt_bboxes_per_image.cpu().float()
+            gt_classes = gt_classes.cpu()
+            bboxes_preds_per_image = bboxes_preds_per_image.cpu().float()
+            expanded_strides = expanded_strides.cpu().float()
+            x_shifts = x_shifts.cpu().float()
+            y_shifts = y_shifts.cpu().float()
+            cls_preds = cls_preds.cpu().float()
+            obj_preds = obj_preds.cpu().float()
+
+        fg_mask, in_boxes_and_center = self.get_in_boxes_info(
+            gt_bboxes_per_image, expanded_strides, x_shifts, y_shifts,
+            bboxes_preds_per_image.shape[0], num_gt,
+        )
+        candidate_boxes = bboxes_preds_per_image[fg_mask]
+        candidate_cls = cls_preds[batch_idx][fg_mask]
+        candidate_obj = obj_preds[batch_idx][fg_mask]
+        if candidate_boxes.shape[0] == 0:
+            raise RuntimeError("No candidate anchors found for ground-truth boxes")
+
+        def pairwise_iou(boxes1, boxes2):
+            b1_min = boxes1[:, :2] - boxes1[:, 2:] / 2
+            b1_max = boxes1[:, :2] + boxes1[:, 2:] / 2
+            b2_min = boxes2[:, :2] - boxes2[:, 2:] / 2
+            b2_max = boxes2[:, :2] + boxes2[:, 2:] / 2
+            lt = torch.maximum(b1_min[:, None], b2_min[None])
+            rb = torch.minimum(b1_max[:, None], b2_max[None])
+            intersection = (rb - lt).clamp(min=0).prod(dim=2)
+            area1 = (b1_max - b1_min).prod(dim=1)
+            area2 = (b2_max - b2_min).prod(dim=1)
+            union = area1[:, None] + area2[None] - intersection
+            return intersection / union.clamp(min=1e-8)
+
+        pair_wise_ious = pairwise_iou(gt_bboxes_per_image, candidate_boxes)
+        iou_cost = -torch.log(pair_wise_ious + 1e-8)
+        num_candidates = candidate_boxes.shape[0]
+        gt_one_hot = F.one_hot(gt_classes.long(), self.num_classes).float()
+        gt_one_hot = gt_one_hot.unsqueeze(1).expand(-1, num_candidates, -1)
+        cls_prob = (candidate_cls.float().sigmoid() * candidate_obj.float().sigmoid()).sqrt()
+        cls_cost = F.binary_cross_entropy(
+            cls_prob.unsqueeze(0).expand(num_gt, -1, -1),
+            gt_one_hot, reduction="none",
+        ).sum(-1)
+        cost = cls_cost + 3.0 * iou_cost + 100000.0 * (~in_boxes_and_center).float()
+        num_fg, matched_classes, matched_ious, matched_gt_inds = self.dynamic_k_matching(
+            cost, pair_wise_ious, gt_classes, num_gt, fg_mask
+        )
+        if mode == "cpu":
+            matched_classes = matched_classes.to(original_device)
+            fg_mask = fg_mask.to(original_device)
+            matched_ious = matched_ious.to(original_device)
+            matched_gt_inds = matched_gt_inds.to(original_device)
+        return matched_classes, fg_mask, matched_ious, matched_gt_inds, num_fg
+
+    def get_l1_target(self, l1_target, gt, stride, x_shifts, y_shifts, eps=1e-8):
+        l1_target[:, 0] = gt[:, 0] / stride - x_shifts
+        l1_target[:, 1] = gt[:, 1] / stride - y_shifts
+        l1_target[:, 2] = torch.log(gt[:, 2] / stride + eps)
+        l1_target[:, 3] = torch.log(gt[:, 3] / stride + eps)
+        return l1_target
+
     def get_losses(
         self,
         imgs,
@@ -324,12 +451,14 @@ class YOLOXHead(nn.Module):
         origin_preds,
         dtype,
     ):
+        if labels is None:
+            raise ValueError("Training requires labels shaped [batch, max_objects, 5]")
         bbox_preds = outputs[:, :, :4]  # [batch, n_anchors_all, 4]
         obj_preds = outputs[:, :, 4:5]  # [batch, n_anchors_all, 1]
         cls_preds = outputs[:, :, 5:]  # [batch, n_anchors_all, n_cls]
 
         # calculate targets
-        nlabel = (labels.sum(dim=2) > 0).sum(dim=1)  # number of objects
+        nlabel = ((labels[:, :, 3] > 0) & (labels[:, :, 4] > 0)).sum(dim=1)  # number of objects
 
         total_num_anchors = outputs.shape[1]
         x_shifts = torch.cat(x_shifts, 1)  # [1, n_anchors_all]
@@ -382,7 +511,7 @@ class YOLOXHead(nn.Module):
                     )
                 except RuntimeError as e:
                     # TODO: the string might change, consider a better way
-                    if "CUDA out of memory. " not in str(e):
+                    if "out of memory" not in str(e).lower():
                         raise  # RuntimeError might not caused by CUDA OOM
 
                     print(
@@ -390,7 +519,8 @@ class YOLOXHead(nn.Module):
                            CPU mode is applied in this batch. If you want to avoid this issue, \
                            try to reduce the batch size or image size."
                     )
-                    torch.cuda.empty_cache()
+                    if torch.cuda.is_available():
+                        torch.cuda.empty_cache()
                     (
                         gt_matched_classes,
                         fg_mask,
@@ -411,7 +541,8 @@ class YOLOXHead(nn.Module):
                         "cpu",
                     )
 
-                torch.cuda.empty_cache()
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
                 num_fg += num_fg_img
 
                 cls_target = F.one_hot(
@@ -500,10 +631,9 @@ class YOLOX(nn.Module):
                 "num_fg": num_fg,
             }
         else:
-            outputs = self.head(fpn_outs)
+            outputs = self.bbox_head(fpn_outs)
 
         return outputs
-        # return self.bbox_head(self.neck(self.backbone(x)))
 
 
 def build() -> YOLOX:
