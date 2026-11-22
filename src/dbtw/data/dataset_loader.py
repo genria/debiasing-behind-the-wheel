@@ -10,150 +10,98 @@ a folder directly containing `train` and `test`. Each label line is YOLO format,
 `class x_center y_center width height`. There is a single class, 0 = child.
 """
 
-from collections.abc import Callable
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 import cv2
 import numpy as np
 import torch
-from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
+from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler, Sampler
 from nuimages import NuImages
+from ..detectors import yolox
+from .images import read_bgr
+from .nuimages import Frame, load_frames
 
-class NuImagesDataset(Dataset):
-    def __init__(self, root: str | Path, split: str, preproc: bool):
-        self.root = Path(root)
-        self.nuim = NuImages(
-            dataroot=str(root),
-            version=f"v1.0-{split}",
-            lazy=True
-        )
-
-        self.preproc = preproc
-        self.adult_classes = [
-            "human.pedestrian.adult",
-            "human.pedestrian.construction_worker",
-            "human.pedestrian.personal_mobility",
-            "human.pedestrian.police_officer",
-            "human.pedestrian.wheelchair",
-        ]
-        self.child_classes = [
-            "human.pedestrian.child",
-            "human.pedestrian.stroller",
-        ]
-        adult_class_to_id = {name_a: 0 for name_a in self.adult_classes}
-        child_class_to_id = {name_c: 1 for name_c in self.child_classes}
-        self.class_to_id = adult_class_to_id | child_class_to_id
-
-        # Build a lookup table for category tokens
-        category_lookup = {
-            cat["token"]: cat["name"]
-            for cat in self.nuim.category
-        }
-
-        self.samples = []
-        self.anns_per_img = {}
-
-        # Keep only annotations belonging to the desired classes
-        for ann in self.nuim.object_ann:
-            class_name = category_lookup[ann["category_token"]]
-
-            if class_name not in self.class_to_id:
-                continue
-
-            self.anns_per_img.setdefault(ann["sample_data_token"], []).append(ann)
-
-        # Keep only keyframes with at least one desired annotation
-        for sample in self.nuim.sample_data:
-
-            if not sample["is_key_frame"]:
-                continue
-
-            token = sample["token"]
-
-            if token not in self.anns_per_img:
-                continue
-
-            self.samples.append(sample)
+MIN_BOX_SIDE = 1.0  # pixels in the 640 x 640 input: smaller boxes are dropped, as the YOLOX training code does
+FLIP_PROBABILITY = 0.5  # the only augmentation: mosaic and mixup are left out of this fine-tuning
+TARGET_COLUMNS = 6  # class, centre x, centre y, width, height, is_child
 
 
-    def __len__(self):
-        return len(self.samples)
+class NuImagesDataset(Dataset[tuple[torch.Tensor, torch.Tensor]]):
+    def __init__(self, frames: Sequence[Frame], train: bool):
+        """Keep the frames; `train` turns on the random horizontal flip."""
+        self.frames = list(frames)
+        self.train = train
 
-    def __getitem__(self, index):
-        sample = self.samples[index]
+    def __len__(self) -> int:
+            """The number of images."""
+            return len(self.frames)
 
-        image_path = self.root / sample["filename"]
 
-        image = cv2.imread(str(image_path))
-        image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+    def __getitem__(self, index: int) -> tuple[torch.Tensor, torch.Tensor]:
+        """One image as a (3, 640, 640) float tensor, and its targets as (people, 6): class, cx, cy, w, h, is_child."""
+        frame = self.frames[index]
+        image = read_bgr(frame.path)
+        boxes = np.array([a.box for a in frame.annotations], dtype=np.float32).reshape(-1, 4)
+        is_child = np.array([a.is_child for a in frame.annotations], dtype=np.float32)
+        if self.train and float(torch.rand(1)) < FLIP_PROBABILITY:  # flip image and boxes together
+            width = image.shape[1]
+            image = np.ascontiguousarray(image[:, ::-1])
+            boxes = np.stack([width - boxes[:, 2], boxes[:, 1], width - boxes[:, 0], boxes[:, 3]], axis=1)
+        prepared = yolox.prepare(image, torch.device("cpu"))
+        boxes[:, [0, 2]] = (boxes[:, [0, 2]] * prepared.scale_x).clip(0, prepared.width)
+        boxes[:, [1, 3]] = (boxes[:, [1, 3]] * prepared.scale_y).clip(0, prepared.height)
+        width_px, height_px = boxes[:, 2] - boxes[:, 0], boxes[:, 3] - boxes[:, 1]
+        keep = np.minimum(width_px, height_px) > MIN_BOX_SIDE       
+        targets = np.zeros((int(keep.sum()), TARGET_COLUMNS), dtype=np.float32)
+        targets[:, 0] = yolox.PERSON
+        targets[:, 1] = (boxes[keep, 0] + boxes[keep, 2]) / 2
+        targets[:, 2] = (boxes[keep, 1] + boxes[keep, 3]) / 2
+        targets[:, 3] = width_px[keep]
+        targets[:, 4] = height_px[keep]
+        targets[:, 5] = is_child[keep]
 
-        h, w = image.shape[:2]
+        return prepared.tensor[0], torch.from_numpy(targets)
 
-        bboxes, classes = [], []
-        print(sample["token"])
-        for ann in self.anns_per_img[sample["token"]]:
-            category = self.nuim.get("category", ann["category_token"])
 
-            name = category["name"]
+def collate(batch: Sequence[tuple[torch.Tensor, torch.Tensor]]) -> tuple[torch.Tensor, torch.Tensor]:
+    """Stack images (B, 3, 640, 640) and pad targets with zero rows to (B, most people in one image, 6).
 
-            if name not in self.class_to_id.keys():
-                continue
+    The loss reads the zero rows as "no box", so the padding must stay at the end of each image's rows.
+    """
+    images = torch.stack([image for image, _ in batch])
+    most = max(1, max(len(targets) for _, targets in batch))
+    padded = torch.zeros((len(batch), most, TARGET_COLUMNS))
+    for i, (_, targets) in enumerate(batch):
+        padded[i, : len(targets)] = targets
 
-            xmin, ymin, xmax, ymax = ann["bbox"]
+    return images, padded
 
-            bboxes.append([xmin, ymin, xmax, ymax])
-            classes.append(self.class_to_id[name])
+def image_sampling_weights(frames: Sequence[Frame], child_image_boost: float) -> list[float]:
+    """One sampling weight per image: `child_image_boost` for an image with a child in it, 1 for the others."""
+    return [child_image_boost if frame.has_child else 1.0 for frame in frames]
 
-        bboxes = np.array(bboxes)
-        classes = np.array(classes)
-        targets = self._convert_labels(classes, bboxes)
-        
-        if self.preproc:
-            pass
+def make_sampler(dataset: NuImagesDataset, child_image_boost: float, seed: int) -> Sampler[int]:
+    """The order in which training images are drawn each epoch.
 
-        return image, targets
+    With a boost of 1 this is a plain shuffle (every image once per epoch), so a run with no debiasing settings is
+    the control. With a larger boost it draws with replacement, children's images `child_image_boost` times as often.
+    """
+    generator = torch.Generator().manual_seed(seed)
+    if child_image_boost == 1.0:
+        return RandomSampler(dataset, generator=generator)
+    weights = torch.tensor(image_sampling_weights(dataset.frames, child_image_boost), dtype=torch.double)
+    return WeightedRandomSampler(weights, num_samples=len(dataset), replacement=True, generator=generator)
 
-    def get_weighted_sampler(self):
-        
-        num_adults = 0
-        num_childs = 0
-        for sample in self.samples:
-            for ann in self.anns_per_img[sample["token"]]:
-                category = self.nuim.get("category", ann["category_token"])
-                name = category["name"]
 
-                if name in self.adult_classes: num_adults += 1
-                if name in self.child_classes: num_childs += 1
+def make_loader(dataset: NuImagesDataset, batch_size: int, sampler: Sampler[int]) -> DataLoader[tuple[torch.Tensor, torch.Tensor]]:
+    """A loader with no worker processes, so the flip draws from the seeded main-process generator."""
+    return DataLoader(dataset, batch_size=batch_size, sampler=sampler, collate_fn=collate, num_workers=0)
 
-        class_weights = {
-            0: 1.0 / num_adults,
-            1: 1.0 / num_childs
-        }
 
-        sample_weights = torch.tensor(
-            [class_weights[label] for label in self.labels],
-            dtype=torch.float
-        )
+def load_train_dataset(root: Path) -> NuImagesDataset:
+    """The nuImages training split, with augmentation."""
+    return NuImagesDataset(load_frames(root, "train"), train=True)
 
-        return WeightedRandomSampler(
-            weights=sample_weights,
-            num_samples=len(sample_weights),
-            replacement=True
-        )
-
-    def _convert_labels(self, classes, bboxes):
-        w, h = bboxes[:, 2] - bboxes[:, 0], bboxes[:, 3] - bboxes[:, 1]
-        keep = np.minimum(w, h) > 1
-        boxes, w, h, classes = bboxes[keep], w[keep], h[keep], classes[keep]
-
-        order = np.argsort(-(w*h))
-        labels = torch.zeros(len(order), 5)
-        labels[:, 0] = torch.from_numpy(classes[order])
-        labels[:, 1] = torch.from_numpy((boxes[order, 0] + boxes[order, 2]) / 2)
-        labels[:, 2] = torch.from_numpy((boxes[order, 1] + boxes[order, 3]) / 2)
-        labels[:, 3] = torch.from_numpy(w[order])
-        labels[:, 4] = torch.from_numpy(h[order])
-
-        return labels
-        
+    
