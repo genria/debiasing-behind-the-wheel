@@ -295,6 +295,9 @@ class YOLOXHead(nn.Module):
         )
 
     def get_output_and_grid(self, output, stride):
+        # AMP: decode boxes in fp32
+        output = output.float()
+
         b, _, h, w = output.shape
         yv, xv = torch.meshgrid(torch.arange(h, device=output.device), torch.arange(w, device=output.device), indexing="ij")
         grid = torch.stack((xv, yv), 2).view(1, h * w, 2).to(output.dtype)
@@ -352,7 +355,8 @@ class YOLOXHead(nn.Module):
         matching_matrix = torch.zeros_like(cost)
         candidate_k = min(10, pair_wise_ious.shape[1])
         topk_ious, _ = torch.topk(pair_wise_ious, candidate_k, dim=1)
-        dynamic_ks = torch.clamp(topk_ious.sum(1).int(), min=1)
+        # add .tolist() to do one sync instead of one per GT
+        dynamic_ks = torch.clamp(topk_ious.sum(1).int(), min=1).tolist()
 
         for gt_idx in range(num_gt):
             _, pos_idx = torch.topk(cost[gt_idx], k=int(dynamic_ks[gt_idx]), largest=False)
@@ -418,10 +422,12 @@ class YOLOXHead(nn.Module):
         gt_one_hot = F.one_hot(gt_classes.long(), self.num_classes).float()
         gt_one_hot = gt_one_hot.unsqueeze(1).expand(-1, num_candidates, -1)
         cls_prob = (candidate_cls.float().sigmoid() * candidate_obj.float().sigmoid()).sqrt()
-        cls_cost = F.binary_cross_entropy(
-            cls_prob.unsqueeze(0).expand(num_gt, -1, -1),
-            gt_one_hot, reduction="none",
-        ).sum(-1)
+        # add with statement since BCE is not autocase-safe
+        with torch.autocast(device_type=cls_prob.device.type, enabled=False):
+            cls_cost = F.binary_cross_entropy(
+                cls_prob.unsqueeze(0).expand(num_gt, -1, -1),
+                gt_one_hot, reduction="none",
+            ).sum(-1)
         cost = cls_cost + 3.0 * iou_cost + 100000.0 * (~in_boxes_and_center).float()
         num_fg, matched_classes, matched_ious, matched_gt_inds = self.dynamic_k_matching(
             cost, pair_wise_ious, gt_classes, num_gt, fg_mask
