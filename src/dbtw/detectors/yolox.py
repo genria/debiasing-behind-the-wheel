@@ -168,15 +168,25 @@ class CSPDarknet(nn.Module):
     """The backbone, with stage attributes `stem` and `stage1`-`stage4` as in MMDetection."""
 
     def __init__(self):
-        """Build YOLOX-X's backbone: widths 80-1280, 4/12/12/4 bottlenecks."""
         super().__init__()
-        self.stem = Focus(80)
-        self.stage1 = nn.Sequential(ConvBNSwish(80, 160, 3, 2), CSPLayer(160, 160, 4, add_identity=True))
-        self.stage2 = nn.Sequential(ConvBNSwish(160, 320, 3, 2), CSPLayer(320, 320, 12, add_identity=True))
-        self.stage3 = nn.Sequential(ConvBNSwish(320, 640, 3, 2), CSPLayer(640, 640, 12, add_identity=True))
-        self.stage4 = nn.Sequential(
-            ConvBNSwish(640, 1280, 3, 2), SPPBottleneck(1280), CSPLayer(1280, 1280, 4, add_identity=False)
+        self.stem = Focus(32)
+        self.stage1 = nn.Sequential(
+            ConvBNSwish(32, 64, 3, 2),
+            CSPLayer(64, 64, 1, add_identity=True)
         )
+        self.stage2 = nn.Sequential(
+            ConvBNSwish(64, 128, 3, 2),
+            CSPLayer(128, 128, 3, add_identity=True)
+        )
+        self.stage3 = nn.Sequential(
+            ConvBNSwish(128, 256, 3, 2),
+            CSPLayer(256, 256, 3, add_identity=True)
+        )
+        self.stage4 = nn.Sequential(
+            ConvBNSwish(256, 512, 3, 2),
+            SPPBottleneck(512),
+            CSPLayer(512, 512, 1, add_identity=False)
+    )
 
     def forward(self, x: torch.Tensor) -> list[torch.Tensor]:
         """The outputs of stages 2-4 (strides 8, 16, 32)."""
@@ -189,18 +199,33 @@ class YOLOXPAFPN(nn.Module):
     """The neck, with MMDetection's attribute names."""
 
     def __init__(self):
-        """Build the neck for inputs of 320, 640 and 1280 channels."""
         super().__init__()
-        self.reduce_layers = nn.ModuleList([ConvBNSwish(1280, 640, 1), ConvBNSwish(640, 320, 1)])
-        self.top_down_blocks = nn.ModuleList(
-            [CSPLayer(1280, 640, 4, add_identity=False), CSPLayer(640, 320, 4, add_identity=False)]
-        )
-        self.downsamples = nn.ModuleList([ConvBNSwish(320, 320, 3, 2), ConvBNSwish(640, 640, 3, 2)])
-        self.bottom_up_blocks = nn.ModuleList(
-            [CSPLayer(640, 640, 4, add_identity=False), CSPLayer(1280, 1280, 4, add_identity=False)]
-        )
-        self.out_convs = nn.ModuleList([ConvBNSwish(c, 320, 1) for c in (320, 640, 1280)])
+        self.reduce_layers = nn.ModuleList([
+            ConvBNSwish(512, 256, 1),
+            ConvBNSwish(256, 128, 1)
+       ])
 
+        self.top_down_blocks = nn.ModuleList([
+            CSPLayer(512, 256, 1, add_identity=False),
+            CSPLayer(256, 128, 1, add_identity=False)
+       ])
+
+        self.downsamples = nn.ModuleList([
+            ConvBNSwish(128, 128, 3, 2),
+            ConvBNSwish(256, 256, 3, 2)
+      ])
+
+        self.bottom_up_blocks = nn.ModuleList([
+            CSPLayer(256, 256, 1, add_identity=False),
+            CSPLayer(512, 512, 1, add_identity=False)
+       ])
+
+        self.out_convs = nn.ModuleList([
+            ConvBNSwish(c, 128, 1)
+            for c in (128, 256, 512)
+       ])
+
+        
     def forward(self, inputs: list[torch.Tensor]) -> list[torch.Tensor]:
         """Fuse the three backbone outputs; return 320-channel maps at strides 8, 16, 32."""
         c3, c4, c5 = inputs
@@ -230,24 +255,40 @@ class YOLOXHead(nn.Module):
     """The head: separate convolutions per level, with MMDetection's `multi_level_*` names."""
 
     def __init__(self):
-        """Build two 3x3 convolutions per branch and the three predictors, for each of the three levels."""
         super().__init__()
         self.num_classes = NUM_CLASSES
         levels = range(len(STRIDES))
         self.use_l1 = False
         self.decode_in_inference = True
+
         self.multi_level_cls_convs = nn.ModuleList(
-            nn.Sequential(ConvBNSwish(320, 320, 3), ConvBNSwish(320, 320, 3)) for _ in levels
+            nn.Sequential(
+                ConvBNSwish(128, 128, 3),
+                ConvBNSwish(128, 128, 3)
+            ) for _ in levels
         )
+
         self.multi_level_reg_convs = nn.ModuleList(
-            nn.Sequential(ConvBNSwish(320, 320, 3), ConvBNSwish(320, 320, 3)) for _ in levels
+            nn.Sequential(
+                ConvBNSwish(128, 128, 3),
+                ConvBNSwish(128, 128, 3)
+            ) for _ in levels
         )
-        self.multi_level_conv_cls = nn.ModuleList(nn.Conv2d(320, NUM_CLASSES, 1) for _ in levels)
-        self.multi_level_conv_reg = nn.ModuleList(nn.Conv2d(320, 4, 1) for _ in levels)
-        self.multi_level_conv_obj = nn.ModuleList(nn.Conv2d(320, 1, 1) for _ in levels)
+
+        self.multi_level_conv_cls = nn.ModuleList(
+            nn.Conv2d(128, NUM_CLASSES, 1) for _ in levels
+        )
+        self.multi_level_conv_reg = nn.ModuleList(
+            nn.Conv2d(128, 4, 1) for _ in levels
+        )
+        self.multi_level_conv_obj = nn.ModuleList(
+            nn.Conv2d(128, 1, 1) for _ in levels
+        )
 
         self.l1_loss = nn.L1Loss(reduction="none")
-        self.bcewithlog_loss = nn.BCEWithLogitsLoss(reduction="none")
+        self.bcewithlog_loss = nn.BCEWithLogitsLoss(
+            reduction="none"
+        )
         self.iou_loss = IOUloss(reduction="none")
 
 

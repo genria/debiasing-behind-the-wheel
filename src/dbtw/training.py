@@ -323,7 +323,7 @@ def main():
 
     nuimages_dir: Path = Path(args.nuimages_root)
     weights_dir: Path = Path(args.weights_dir) if args.weights_dir else None
-    yolox_weights: Path = weights_dir / f"yolox.pt" if weights_dir else None
+    yolox_weights: Path = weights_dir / f"yolox_s.pt" if weights_dir else None
     output_dir: Path = Path(args.output_dir) if args.output_dir else None
 
     make_deterministic(SEED)
