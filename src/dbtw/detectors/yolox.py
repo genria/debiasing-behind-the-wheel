@@ -168,15 +168,25 @@ class CSPDarknet(nn.Module):
     """The backbone, with stage attributes `stem` and `stage1`-`stage4` as in MMDetection."""
 
     def __init__(self):
-        """Build YOLOX-X's backbone: widths 80-1280, 4/12/12/4 bottlenecks."""
         super().__init__()
-        self.stem = Focus(80)
-        self.stage1 = nn.Sequential(ConvBNSwish(80, 160, 3, 2), CSPLayer(160, 160, 4, add_identity=True))
-        self.stage2 = nn.Sequential(ConvBNSwish(160, 320, 3, 2), CSPLayer(320, 320, 12, add_identity=True))
-        self.stage3 = nn.Sequential(ConvBNSwish(320, 640, 3, 2), CSPLayer(640, 640, 12, add_identity=True))
-        self.stage4 = nn.Sequential(
-            ConvBNSwish(640, 1280, 3, 2), SPPBottleneck(1280), CSPLayer(1280, 1280, 4, add_identity=False)
+        self.stem = Focus(32)
+        self.stage1 = nn.Sequential(
+            ConvBNSwish(32, 64, 3, 2),
+            CSPLayer(64, 64, 1, add_identity=True)
         )
+        self.stage2 = nn.Sequential(
+            ConvBNSwish(64, 128, 3, 2),
+            CSPLayer(128, 128, 3, add_identity=True)
+        )
+        self.stage3 = nn.Sequential(
+            ConvBNSwish(128, 256, 3, 2),
+            CSPLayer(256, 256, 3, add_identity=True)
+        )
+        self.stage4 = nn.Sequential(
+            ConvBNSwish(256, 512, 3, 2),
+            SPPBottleneck(512),
+            CSPLayer(512, 512, 1, add_identity=False)
+    )
 
     def forward(self, x: torch.Tensor) -> list[torch.Tensor]:
         """The outputs of stages 2-4 (strides 8, 16, 32)."""
@@ -189,18 +199,33 @@ class YOLOXPAFPN(nn.Module):
     """The neck, with MMDetection's attribute names."""
 
     def __init__(self):
-        """Build the neck for inputs of 320, 640 and 1280 channels."""
         super().__init__()
-        self.reduce_layers = nn.ModuleList([ConvBNSwish(1280, 640, 1), ConvBNSwish(640, 320, 1)])
-        self.top_down_blocks = nn.ModuleList(
-            [CSPLayer(1280, 640, 4, add_identity=False), CSPLayer(640, 320, 4, add_identity=False)]
-        )
-        self.downsamples = nn.ModuleList([ConvBNSwish(320, 320, 3, 2), ConvBNSwish(640, 640, 3, 2)])
-        self.bottom_up_blocks = nn.ModuleList(
-            [CSPLayer(640, 640, 4, add_identity=False), CSPLayer(1280, 1280, 4, add_identity=False)]
-        )
-        self.out_convs = nn.ModuleList([ConvBNSwish(c, 320, 1) for c in (320, 640, 1280)])
+        self.reduce_layers = nn.ModuleList([
+            ConvBNSwish(512, 256, 1),
+            ConvBNSwish(256, 128, 1)
+       ])
 
+        self.top_down_blocks = nn.ModuleList([
+            CSPLayer(512, 256, 1, add_identity=False),
+            CSPLayer(256, 128, 1, add_identity=False)
+       ])
+
+        self.downsamples = nn.ModuleList([
+            ConvBNSwish(128, 128, 3, 2),
+            ConvBNSwish(256, 256, 3, 2)
+      ])
+
+        self.bottom_up_blocks = nn.ModuleList([
+            CSPLayer(256, 256, 1, add_identity=False),
+            CSPLayer(512, 512, 1, add_identity=False)
+       ])
+
+        self.out_convs = nn.ModuleList([
+            ConvBNSwish(c, 128, 1)
+            for c in (128, 256, 512)
+       ])
+
+        
     def forward(self, inputs: list[torch.Tensor]) -> list[torch.Tensor]:
         """Fuse the three backbone outputs; return 320-channel maps at strides 8, 16, 32."""
         c3, c4, c5 = inputs
@@ -230,24 +255,40 @@ class YOLOXHead(nn.Module):
     """The head: separate convolutions per level, with MMDetection's `multi_level_*` names."""
 
     def __init__(self):
-        """Build two 3x3 convolutions per branch and the three predictors, for each of the three levels."""
         super().__init__()
         self.num_classes = NUM_CLASSES
         levels = range(len(STRIDES))
         self.use_l1 = False
         self.decode_in_inference = True
+
         self.multi_level_cls_convs = nn.ModuleList(
-            nn.Sequential(ConvBNSwish(320, 320, 3), ConvBNSwish(320, 320, 3)) for _ in levels
+            nn.Sequential(
+                ConvBNSwish(128, 128, 3),
+                ConvBNSwish(128, 128, 3)
+            ) for _ in levels
         )
+
         self.multi_level_reg_convs = nn.ModuleList(
-            nn.Sequential(ConvBNSwish(320, 320, 3), ConvBNSwish(320, 320, 3)) for _ in levels
+            nn.Sequential(
+                ConvBNSwish(128, 128, 3),
+                ConvBNSwish(128, 128, 3)
+            ) for _ in levels
         )
-        self.multi_level_conv_cls = nn.ModuleList(nn.Conv2d(320, NUM_CLASSES, 1) for _ in levels)
-        self.multi_level_conv_reg = nn.ModuleList(nn.Conv2d(320, 4, 1) for _ in levels)
-        self.multi_level_conv_obj = nn.ModuleList(nn.Conv2d(320, 1, 1) for _ in levels)
+
+        self.multi_level_conv_cls = nn.ModuleList(
+            nn.Conv2d(128, NUM_CLASSES, 1) for _ in levels
+        )
+        self.multi_level_conv_reg = nn.ModuleList(
+            nn.Conv2d(128, 4, 1) for _ in levels
+        )
+        self.multi_level_conv_obj = nn.ModuleList(
+            nn.Conv2d(128, 1, 1) for _ in levels
+        )
 
         self.l1_loss = nn.L1Loss(reduction="none")
-        self.bcewithlog_loss = nn.BCEWithLogitsLoss(reduction="none")
+        self.bcewithlog_loss = nn.BCEWithLogitsLoss(
+            reduction="none"
+        )
         self.iou_loss = IOUloss(reduction="none")
 
 
@@ -471,13 +512,15 @@ class YOLOXHead(nn.Module):
         reg_targets = []
         l1_targets = []
         obj_targets = []
-        fg_masks = []
+        fg_masks = [] 
+        per_image_fg_count = []
 
         num_fg = 0.0
         num_gts = 0.0
 
         for batch_idx in range(outputs.shape[0]):
-            num_gt = int(nlabel[batch_idx])
+            num_fg_img = 0
+            num_gt = int(nlabel[batch_idx]) #ground-truth assignment separately for each image
             num_gts += num_gt
             if num_gt == 0:
                 cls_target = outputs.new_zeros((0, self.num_classes))
@@ -543,7 +586,7 @@ class YOLOXHead(nn.Module):
 
                 if torch.cuda.is_available():
                     torch.cuda.empty_cache()
-                num_fg += num_fg_img
+                num_fg += num_fg_img     #number of matched foreground predictions (anchors) for this image, summed over the batch
 
                 cls_target = F.one_hot(
                     gt_matched_classes.to(torch.int64), self.num_classes
@@ -563,17 +606,65 @@ class YOLOXHead(nn.Module):
             reg_targets.append(reg_target)
             obj_targets.append(obj_target.to(dtype))
             fg_masks.append(fg_mask)
+            per_image_fg_count.append(num_fg_img)
+            
+
             if self.use_l1:
                 l1_targets.append(l1_target)
 
+        # individual image loss contribution
+        per_image_loss_sum = []
+        
+        for i in range(outputs.shape[0]):   #batch size       
+            image_fg_mask = fg_masks[i]
+
+# sum of localization losses
+            image_loss_iou = self.iou_loss(
+
+                bbox_preds[i][image_fg_mask], reg_targets[i]
+            ).sum()
+    # sum of objectness losses
+            image_loss_obj = self.bcewithlog_loss(
+                obj_preds[i], obj_targets[i]
+            ).sum()
+            
+            image_loss_cls = self.bcewithlog_loss(
+                cls_preds[i][image_fg_mask], cls_targets[i]
+            ).sum()
+
+# keep or delete --> decide later
+            if self.use_l1:
+                image_loss_l1 = self.l1_loss(
+                    origin_preds[i][image_fg_mask], l1_targets[i]
+                ).sum()
+
+            else:
+                image_loss_l1 = 0.0
+
+
+            image_loss = (
+
+                5.0 * image_loss_iou + image_loss_obj + image_loss_cls + image_loss_l1
+            )
+
+            per_image_loss_sum.append(image_loss)
+
+        per_image_loss_sum = torch.stack(per_image_loss_sum)
+
+        per_image_fg_count = torch.tensor(per_image_fg_count, device=outputs.device, dtype=torch.long)
+
+
+        
         cls_targets = torch.cat(cls_targets, 0)
         reg_targets = torch.cat(reg_targets, 0)
         obj_targets = torch.cat(obj_targets, 0)
         fg_masks = torch.cat(fg_masks, 0)
+       
+        
         if self.use_l1:
-            l1_targets = torch.cat(l1_targets, 0)
+            l1_targets = torch.cat(l1_targets, 0) 
 
-        num_fg = max(num_fg, 1)
+        num_fg = max(num_fg, 1) 
         loss_iou = (
             self.iou_loss(bbox_preds.view(-1, 4)[fg_masks], reg_targets)
         ).sum() / num_fg
@@ -594,7 +685,7 @@ class YOLOXHead(nn.Module):
 
         reg_weight = 5.0
         loss = reg_weight * loss_iou + loss_obj + loss_cls + loss_l1
-
+          
         return (
             loss,
             reg_weight * loss_iou,
@@ -602,6 +693,8 @@ class YOLOXHead(nn.Module):
             loss_cls,
             loss_l1,
             num_fg / max(num_gts, 1),
+            per_image_loss_sum,
+            per_image_fg_count,
         )
 
 
@@ -620,7 +713,7 @@ class YOLOX(nn.Module):
         fpn_outs = self.neck(self.backbone(x))
 
         if self.training and targets is not None:
-            loss, iou_loss, conf_loss, cls_loss, l1_loss, num_fg = self.bbox_head(fpn_outs, targets, x)
+            loss, iou_loss, conf_loss, cls_loss, l1_loss, num_fg, per_image_loss_sum, per_image_fg_count = self.bbox_head(fpn_outs, targets, x)
 
             outputs = {
                 "total_loss": loss,
@@ -629,6 +722,8 @@ class YOLOX(nn.Module):
                 "conf_loss": conf_loss,
                 "cls_loss": cls_loss,
                 "num_fg": num_fg,
+                "per_image_loss_sum": per_image_loss_sum,
+                "per_image_fg_count": per_image_fg_count,
             }
         else:
             outputs = self.bbox_head(fpn_outs)

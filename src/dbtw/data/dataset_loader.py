@@ -23,7 +23,14 @@ from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
 from nuimages import NuImages
 
 class NuImagesDataset(Dataset):
-    def __init__(self, root: str | Path, split: str, preproc: bool, person_only: bool = False,):
+    def __init__(
+        self,
+        root: str | Path,
+        split: str,
+        preproc: bool,
+        person_only: bool = False,
+        return_group: bool = False
+    ):
         self.root = Path(root)
         label_file = self.root / f"{split}_label_inspection.csv"
 
@@ -40,6 +47,11 @@ class NuImagesDataset(Dataset):
 
         self.preproc = preproc
         self.person_only = person_only
+        self.return_group = return_group
+
+        self.group_to_id = {"day": 0, "night": 1}
+
+
         self.adult_classes = [
             "human.pedestrian.adult",
             "human.pedestrian.construction_worker",
@@ -146,13 +158,27 @@ class NuImagesDataset(Dataset):
             padded[:new_h, :new_w] = resized
             image = padded
 
-    # Scale bounding boxes
+         # Scale bounding boxes
             targets[:, 1:5] *= scale
 
-# Convert image to PyTorch tensor
+        # Convert image to PyTorch tensor
         image = torch.from_numpy(
             image.transpose(2, 0, 1).copy()
         ).float()
+
+        if self.return_group:
+                        filename = sample["filename"].replace("\\", "/")
+
+                        label = self.day_night_labels.get(filename)
+
+                        if label not in self.group_to_id:
+                                raise ValueError(
+                                        f"Invalid day/night label for {filename}: {label}"
+                )
+
+                        group_id = self.group_to_id[label]
+
+                        return image, targets, group_id
 
         return image, targets
 
@@ -247,7 +273,13 @@ class NuImagesDataset(Dataset):
         return labels
 
 def yolox_collate_fn(batch):
-    images, targets = zip(*batch)
+
+    has_groups = len(batch[0]) == 3
+
+    if has_groups:
+        images, targets, group_ids = zip(*batch)
+    else:
+        images, targets = zip(*batch)
 
     images = torch.stack(images, dim=0)
 
@@ -261,4 +293,12 @@ def yolox_collate_fn(batch):
     for i, target in enumerate(targets):
         padded_targets[i, :target.shape[0]] = target
 
-    return images, padded_targets   
+    if has_groups:
+        group_ids = torch.tensor(
+            group_ids,
+            dtype=torch.long
+        )
+
+        return images, padded_targets, group_ids
+
+    return images, padded_targets
