@@ -19,11 +19,17 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
 from .detectors import yolox
-from .data.dataset_loader import NuImagesDataset, yolox_collate_fn
+from .data.dataset_loader import NuImagesDataset, yolox_collate_fn, make_weighted_sampler
 
 SEED = 0 
 LOSS_KEYS = ("total_loss", "iou_loss", "conf_loss", "cls_loss", "l1_loss")
-
+LEARNING_RATE = 0.001
+WARMUP_EPOCHS = 1
+MOMENTUM = 0.9
+WEIGHT_DECAY = 5e-4
+EMA_DECAY = 0.9995
+L1_LAST_EPOCHS = 2
+MIN_LEARNING_RATE = 1e-5
 
 def config_backend(seed: int, deterministic: bool):
     random.seed(seed)
@@ -39,17 +45,6 @@ def config_backend(seed: int, deterministic: bool):
         torch.backends.cudnn.benchmark = True # fixed 640x640 inputs, so autotuning pays off
         torch.backends.cudnn.allow_tf32 = True
         torch.backends.cuda.matmul.allow_tf32 = True
-
-# def make_deterministic(seed: int) -> None:
-#     """Seed Python, NumPy and torch, and choose deterministic, full-precision kernels."""
-#     os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")  # needed by deterministic cuBLAS
-#     random.seed(seed)
-#     np.random.seed(seed)
-#     torch.manual_seed(seed)  # pyright: ignore[reportUnknownMemberType]  # its Generator return type is partly unknown
-#     torch.use_deterministic_algorithms(True)
-#     torch.backends.cudnn.benchmark = False
-#     torch.backends.cudnn.allow_tf32 = False
-#     torch.backends.cuda.matmul.allow_tf32 = False
 
 
 def init_worker(worker_id: int):
@@ -75,78 +70,6 @@ def load_weights(model, weights, device):
         if isinstance(m, nn.Conv2d) and f"{name}.bias" in skipped and ("conv_cls" in name or "conv_obj" in name):
             nn.init.constant_(m.bias, bias)
     print(f"loaded {len(loaded)} tensors, re-initialised {len(skipped)}")
-    
-
-
-def get_optimizer(model, batch_size):
-    # Optimiser as the repo: SGD + nesterov, no weight decay on BN weights and biases.
-    bn_weights, weights, biases = [], [], []
-    for m in model.modules():
-        if hasattr(m, "bias") and isinstance(m.bias, nn.Parameter):
-            biases.append(m.bias)
-        if isinstance(m, nn.BatchNorm2d):
-            bn_weights.append(m.weight)
-        elif hasattr(m, "weight") and isinstance(m.weight, nn.Parameter):
-            weights.append(m.weight)
-    base_lr = (0.01 / 64) * batch_size
-    optimizer = torch.optim.SGD(bn_weights, lr=base_lr, momentum=momentum, nesterov=True)
-    optimizer.add_param_group({"params": weights, "weight_decay": 5e-4})
-    optimizer.add_param_group({"params": biases})
-
-    return optimizer
-
-
-def tuned_optimizer(model, lr, weight_decay = 5e-4):
-    decay, no_decay = [], []
-    for p in model.parameters():
-        if p.requires_grad:
-            (no_decay if p.ndim <= 1 else decay).append(p)
-    
-    optim = torch.optim.SGD(
-        [{"params": decay, "weight_decay": weight_decay}, {"params": no_decay, "weight_decay": 0.0}],
-        lr=lr, momentum=0.9, nesterov=True
-    )
-
-    return optim
-
-
-class ModelEMA:
-    """ Exponential moving average of all floating-point tensors, updated with fused foreach kernels."""
-    def __init__(self, model, decay=0.9995, tau = 2000.0):
-        self.module = copy.deepcopy(model).eval()
-        for p in self.module.parameters():
-            p.requires_grad_(False)
-        self.decay = decay
-        self.tau = tau
-        self.updates = 0
-
-        self._ema = [v for v in self.module.state_dict().values() if v.dtype.is_floating_point]
-        self._src = [v for v in model.state_dict().values() if v.dtype.is_floating_point]
-
-    @torch.no_grad()
-    def update(self):
-        self.updates += 1
-        d = self.decay * (1 - math.exp(-self.updates / self.tau))
-        torch._foreach_mul_(self._ema, d)
-        torch._foreach_add_(self._ema, self._src, alpha=1 - d)
-
-
-def lr_at(it: int, base_lr, iters_per_epoch) -> float:
-    min_lr = base_lr * min_lr_ratio
-    warmup_iters = 1 * iters_per_epoch
-    no_aug_iters = 5 * iters_per_epoch
-
-    # warmup calc
-    if it < warmup_iters:
-        return base_lr * (it / warmup_iters) ** 2
-
-    # no_aug calc
-    if it >= total_iters - no_aug_iters:
-        return min_lr
-
-    # middle stage
-    progress = (it - warmup_iters) / (total_iters - warmup_iters - no_aug_iters)
-    return min_lr + 0.5 * (base_lr - min_lr) * (1.0 + math.cos(math.pi * progress))
 
 
 def validate(model, loader, device, use_amp):
@@ -171,7 +94,67 @@ def validate(model, loader, device, use_amp):
     return (total / max(batches, 1)).item()
 
 
-def train_yolox_complex(model, weights, dataset_dir, output_dir, epochs, batch_size, device, age_debiasing_ratio=1):
+def with_loss_weights(targets, ratio):
+    is_child = targets[:, 5]
+    is_valid = targets[:, 3] > 0
+    raw = torch.where(
+        is_child > 0, 
+        torch.full_like(is_child, ratio), 
+        torch.ones_like(is_child)
+    ) * valid
+    mean = (raw.sum() / valid.sum().clamp(min=1.0)).clamp(min=1e-8)
+
+    weighted = targets.clone()
+    weighted[:, 5] = raw / mean
+
+    return weighted
+
+
+def get_optimizer(model, batch_size):
+    # Optimiser as the repo: SGD + nesterov, no weight decay on BN weights and biases.
+    bn_weights, weights, biases = [], [], []
+    for m in model.modules():
+        if hasattr(m, "bias") and isinstance(m.bias, nn.Parameter):
+            biases.append(m.bias)
+        if isinstance(m, nn.BatchNorm2d):
+            bn_weights.append(m.weight)
+        elif hasattr(m, "weight") and isinstance(m.weight, nn.Parameter):
+            weights.append(m.weight)
+    base_lr = (0.01 / 64) * batch_size
+    optimizer = torch.optim.SGD(bn_weights, lr=base_lr, momentum=MOMENTUM, nesterov=True)
+    optimizer.add_param_group({"params": weights, "weight_decay": WEIGHT_DECAY})
+    optimizer.add_param_group({"params": biases})
+
+    return optimizer
+
+
+def lr_at(it: int, base_lr, iters_per_epoch) -> float:
+    warmup_iters = WARMUP_EPOCHS * iters_per_epoch
+    no_aug_iters = L1_LAST_EPOCHS * iters_per_epoch
+
+    # warmup calc
+    if it < warmup_iters:
+        return base_lr * (it / warmup_iters) ** 2
+
+    # no_aug calc
+    if it >= total_iters - no_aug_iters:
+        return MIN_LEARNING_RATE
+
+    # middle stage
+    progress = (it - warmup_iters) / max(1, (total_iters - warmup_iters - no_aug_iters))
+    return MIN_LEARNING_RATE + 0.5 * (base_lr - MIN_LEARNING_RATE) * (1.0 + math.cos(math.pi * progress))
+
+
+def train_yolox_complex(
+        model, 
+        weights, 
+        dataset_dir, 
+        output_dir, 
+        epochs, 
+        batch_size, 
+        device, 
+        age_debiasing=False,
+    ):
     device_type = torch.device(device).type
     load_weights(model, weights, device)
     model.to(device)
@@ -392,9 +375,58 @@ def train_yolox_simple(model, weights, dataset_dir, output_dir, epochs, batch_si
         torch.save(ema.module.state_dict(), save_path)
 
 
-def train_yolox_tuned(model, weights, dataset_dir, output_dir, epochs, batch_size, device, age_debiasing_ratio=1.0):
+
+def tuned_optimizer(model, lr, weight_decay = 5e-4):
+    decay, no_decay = [], []
+    for p in model.parameters():
+        if p.requires_grad:
+            (no_decay if p.ndim <= 1 else decay).append(p)
+    
+    optim = torch.optim.SGD(
+        [{"params": decay, "weight_decay": weight_decay}, {"params": no_decay, "weight_decay": 0.0}],
+        lr=lr, momentum=0.9, nesterov=True
+    )
+
+    return optim
+
+
+class ModelEMA:
+    """ Exponential moving average of all floating-point tensors, updated with fused foreach kernels."""
+    def __init__(self, model, decay=0.9995, tau = 2000.0):
+        self.module = copy.deepcopy(model).eval()
+        for p in self.module.parameters():
+            p.requires_grad_(False)
+        self.decay = decay
+        self.tau = tau
+        self.updates = 0
+
+        self._ema = [v for v in self.module.state_dict().values() if v.dtype.is_floating_point]
+        self._src = [v for v in model.state_dict().values() if v.dtype.is_floating_point]
+
+    @torch.no_grad()
+    def update(self):
+        self.updates += 1
+        d = self.decay * (1 - math.exp(-self.updates / self.tau))
+        torch._foreach_mul_(self._ema, d)
+        torch._foreach_add_(self._ema, self._src, alpha=1 - d)
+
+
+def train_yolox_tuned(
+        model, 
+        weights, 
+        dataset_dir, 
+        output_dir, 
+        epochs, 
+        batch_size, 
+        device, 
+        age_debiasing=False,
+        age_loss_ratio=1.0,
+        sampler_boost=1.0,
+    ):
     device_type = device.type
     use_amp = device_type == "cuda"
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
 
     load_weights(model, weights, device)
     model.to(device)
@@ -411,8 +443,8 @@ def train_yolox_tuned(model, weights, dataset_dir, output_dir, epochs, batch_siz
 
     model.train()
 
-    dataset = NuImagesDataset(root=dataset_dir, split="train", preproc=True)
-    sampler = dataset.get_weighted_sampler() if age_debiasing_ratio != 1.0 else None
+    dataset = NuImagesDataset(root=dataset_dir, split="train", person_only=not age_debiasing, age_debiasing=age_debiasing)
+    sampler = make_weighted_sampler(dataset, sampler_boost, SEED) if age_debiasing else None
     workers = min(8, os.cpu_count() - 1 or 1)
     dataloader = DataLoader(
         dataset, 
@@ -440,10 +472,10 @@ def train_yolox_tuned(model, weights, dataset_dir, output_dir, epochs, batch_siz
 
     iters_per_epoch = len(dataloader)
     total_iters = epochs * iters_per_epoch
-    warmup_epochs = 1 if epochs > 1 else 0
-    warmup_steps = warmup_epochs * len(dataloader)
+    warmup_steps = len(dataloader) * (WARMUP_EPOCHS if epochs > 1 else 0)
 
-    optimizer = tuned_optimizer(model, lr=0.001, weight_decay=5e-4)
+    lr = (0.001 / 64) * batch_size
+    optimizer = tuned_optimizer(model, lr=lr, weight_decay=WEIGHT_DECAY)
     scaler = torch.amp.GradScaler(device_type, enabled=use_amp)
     ema = ModelEMA(model, decay=0.9995, tau=2000.0)
     scheduler = SequentialLR(
@@ -460,7 +492,7 @@ def train_yolox_tuned(model, weights, dataset_dir, output_dir, epochs, batch_siz
 
     for epoch in range(epochs):
         model.train()
-        model.bbox_head.use_l1 = epoch >= epochs - 5
+        model.bbox_head.use_l1 = epoch >= epochs - L1_LAST_EPOCHS
         running = torch.zeros(len(LOSS_KEYS), device=device, dtype=torch.float32)
         window = 0
         t0 = time.time()
@@ -469,6 +501,8 @@ def train_yolox_tuned(model, weights, dataset_dir, output_dir, epochs, batch_siz
             imgs = imgs.to(device, non_blocking=True).float()
             if device_type == "cuda":
                 imgs = imgs.to(memory_format=torch.channels_last)
+            if age_debiasing:
+                targets = with_loss_weights(targets, age_loss_ratio)
             targets = targets.to(device, non_blocking=True)
 
             with torch.autocast(device_type, dtype=torch.float16, enabled=use_amp):
@@ -517,11 +551,14 @@ def main():
 
     parser.add_argument("--nuimages-root", type=str, default=None, help="Path to nuimages folder (has samples folder & v1.0-{split} folder)")
     parser.add_argument("--weights-dir", type=str, default=None, help="Path to weights folder")
-    parser.add_argument("--age-debias", action="store_true", help="fine-tune to debias age")
     parser.add_argument("--night-debias", action="store_true", help="fine-tune to debias night")
     parser.add_argument("--num-epochs", type=int, default=75, help="number of epochs to fine-tune")
     parser.add_argument("--batch-size", type=int, default=32, help="size of training batches")
     parser.add_argument("--output-dir", type=str, default=None, help="path to outputted weights directory ")
+    
+    parser.add_argument("--age-debias", action="store_true", help="fine-tune to debias age")
+    parser.add_argument("--age-loss-ratio", type=float, default=1.0, help="a child's box counts this many times an adult's")
+    parser.add_argument("--age-sampler-boost", type=float, default=1.0, help="draw images with children this many times more often")
     args = parser.parse_args()
 
     nuimages_dir: Path = Path(args.nuimages_root)

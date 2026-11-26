@@ -229,10 +229,10 @@ class YOLOXPAFPN(nn.Module):
 class YOLOXHead(nn.Module):
     """The head: separate convolutions per level, with MMDetection's `multi_level_*` names."""
 
-    def __init__(self):
+    def __init__(self, num_classes: int=None):
         """Build two 3x3 convolutions per branch and the three predictors, for each of the three levels."""
         super().__init__()
-        self.num_classes = NUM_CLASSES
+        self.num_classes = num_classes if num_classes is not None else NUM_CLASSES
         levels = range(len(STRIDES))
         self.use_l1 = False
         self.decode_in_inference = True
@@ -242,7 +242,7 @@ class YOLOXHead(nn.Module):
         self.multi_level_reg_convs = nn.ModuleList(
             nn.Sequential(ConvBNSwish(320, 320, 3), ConvBNSwish(320, 320, 3)) for _ in levels
         )
-        self.multi_level_conv_cls = nn.ModuleList(nn.Conv2d(320, NUM_CLASSES, 1) for _ in levels)
+        self.multi_level_conv_cls = nn.ModuleList(nn.Conv2d(320, self.num_classes, 1) for _ in levels)
         self.multi_level_conv_reg = nn.ModuleList(nn.Conv2d(320, 4, 1) for _ in levels)
         self.multi_level_conv_obj = nn.ModuleList(nn.Conv2d(320, 1, 1) for _ in levels)
 
@@ -614,12 +614,12 @@ class YOLOXHead(nn.Module):
 class YOLOX(nn.Module):
     """The whole detector, with MMDetection's attribute names."""
 
-    def __init__(self):
+    def __init__(self, num_classes: int=None):
         """Build the backbone, neck and head; weights come from `load_state_dict`."""
         super().__init__()
         self.backbone = CSPDarknet()
         self.neck = YOLOXPAFPN()
-        self.bbox_head = YOLOXHead()
+        self.bbox_head = YOLOXHead(num_classes)
 
     def forward(self, x: torch.Tensor, targets = None) -> list[tuple[torch.Tensor, torch.Tensor, torch.Tensor]]:
         """The head's outputs per level for a (1, 3, 640, 640) image."""
@@ -642,9 +642,9 @@ class YOLOX(nn.Module):
         return outputs
 
 
-def build() -> YOLOX:
+def build(num_classes: int=None) -> YOLOX:
     """The YOLOX-X, in eval mode, without weights."""
-    return YOLOX().eval()
+    return YOLOX(num_classes).eval()
 
 
 def prepare(image_bgr: np.ndarray, device: torch.device) -> Prepared:
