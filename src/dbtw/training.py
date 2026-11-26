@@ -163,7 +163,7 @@ def validate(model, loader, device, use_amp):
         with torch.autocast(device.type, dtype=torch.float16, enabled=use_amp):
             outputs = model(imgs, targets)
 
-        total += outputs["total_loss"].flaot()
+        total += outputs["total_loss"].float()
         batches += 1
 
     model.eval()
@@ -300,7 +300,7 @@ def train_yolox_simple(model, weights, dataset_dir, output_dir, epochs, batch_si
 
     
     # load training data
-    training_dataset = NuImagesDataset(root=dataset_dir, split="train", preproc=False)
+    training_dataset = NuImagesDataset(root=dataset_dir, split="train", preproc=True)
     weight_sampler = training_dataset.get_weighted_sampler()
     training_dataloader = DataLoader(training_dataset, batch_size, sampler=weight_sampler, pin_memory=True)
     
@@ -316,7 +316,7 @@ def train_yolox_simple(model, weights, dataset_dir, output_dir, epochs, batch_si
     # Warm up linearly, then cosine down. Stepped every iteration (not every epoch) so the warmup works.
     total_steps = epochs * len(training_dataloader)
     warmup_epochs = 1 if epochs > 1 else 0
-    warmup_steps = warmup_epochs * len(training_dataloader)
+    warmup_steps = warmup_epochs * len(dataloader)
     scheduler = SequentialLR(
         optimizer,
         schedulers=[
@@ -411,7 +411,7 @@ def train_yolox_tuned(model, weights, dataset_dir, output_dir, epochs, batch_siz
 
     model.train()
 
-    dataset = NuImagesDataset(root=dataset_dir, split="train", preproc=False)
+    dataset = NuImagesDataset(root=dataset_dir, split="train", preproc=True)
     sampler = dataset.get_weighted_sampler() if age_debiasing_ratio != 1.0 else None
     workers = min(8, os.cpu_count() - 1 or 1)
     dataloader = DataLoader(
@@ -424,9 +424,9 @@ def train_yolox_tuned(model, weights, dataset_dir, output_dir, epochs, batch_siz
         persistent_workers= workers > 0,
         prefetch_factor=4 if workers > 0 else 0,
         drop_last=True,
-        work_init_fn=init_worker if workers > 0 else None
+        worker_init_fn=init_worker if workers > 0 else None
     )
-    validation_dataset = NuImagesDataset(root=dataset_dir, split="val", preproc=False)
+    validation_dataset = NuImagesDataset(root=dataset_dir, split="val", preproc=True)
     validation_dataloader = DataLoader(
         validation_dataset,
         batch_size=batch_size,
@@ -435,13 +435,13 @@ def train_yolox_tuned(model, weights, dataset_dir, output_dir, epochs, batch_siz
         collate_fn=yolox_collate_fn,
         persistent_workers=workers > 0,
         shuffle=False,
-        work_init_fn=init_worker if workers > 0 else None,
+        worker_init_fn=init_worker if workers > 0 else None,
     )
 
     iters_per_epoch = len(dataloader)
     total_iters = epochs * iters_per_epoch
     warmup_epochs = 1 if epochs > 1 else 0
-    warmup_steps = warmup_epochs * len(training_dataloader)
+    warmup_steps = warmup_epochs * len(dataloader)
 
     optimizer = tuned_optimizer(model, lr=0.001, weight_decay=5e-4)
     scaler = torch.amp.GradScaler(device_type, enabled=use_amp)
@@ -449,14 +449,14 @@ def train_yolox_tuned(model, weights, dataset_dir, output_dir, epochs, batch_siz
     scheduler = SequentialLR(
         optimizer,
         schedulers=[
-            LinearLR(optimzer, start_factor=0.01, total_iters=warmup_steps),
+            LinearLR(optimizer, start_factor=0.01, total_iters=warmup_steps),
             CosineAnnealingLR(optimizer, T_max=total_iters - warmup_steps, eta_min=1e-5)
         ],
         milestones=[warmup_steps]
     )
 
     save_path = Path(output_dir) / "yolox_tuned_finetuned.pth"
-    best_val, best_epoch = -1.0, 0
+    best_val, best_epoch = float("inf"), 0
 
     for epoch in range(epochs):
         model.train()
@@ -489,7 +489,7 @@ def train_yolox_tuned(model, weights, dataset_dir, output_dir, epochs, batch_siz
             if (i+1) % 50 == 0:
                 tot, iou, obj, cls, l1 = (running / window).tolist()
                 print(
-                    f"epoch {epoch + 1}/{args.epochs} iter {i + 1}/{iters_per_epoch} "
+                    f"epoch {epoch + 1}/{epochs} iter {i + 1}/{iters_per_epoch} "
                     f"lr {optimizer.param_groups[0]['lr']:.2e} total {tot:.3f} iou {iou:.3f} "
                     f"obj {obj:.3f} cls {cls:.3f} l1 {l1:.3f}"
                 )
@@ -509,8 +509,8 @@ def train_yolox_tuned(model, weights, dataset_dir, output_dir, epochs, batch_siz
                 best_epoch = epoch + 1
                 best_path = Path(output_dir) / f"yolox_tuned_best.pth"
                 torch.save(ema.module.state_dict(), Path(output_dir) / "yolox_tuned_best.pth")
-                print(f"epoch {epoch + 1}: val loss {val_loss:.4f}" + (" (new best, saved)" if improved else
-                  f" (best {best_val:.4f} @ epoch {best_epoch})"))
+            print(f"epoch {epoch + 1}: val loss {val_loss:.4f}" + (" (new best, saved)" if improved else
+              f" (best {best_val:.4f} @ epoch {best_epoch})"))
 
 def main():
     parser = argparse.ArgumentParser(description="Run YOLOX training")
@@ -529,7 +529,7 @@ def main():
     yolox_weights: Path = weights_dir / f"yolox.pt" if weights_dir else None
     output_dir: Path = Path(args.output_dir) if args.output_dir else None
 
-    make_deterministic(SEED)
+    config_backend(SEED, deterministic=False)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     yolox_model = yolox.build()

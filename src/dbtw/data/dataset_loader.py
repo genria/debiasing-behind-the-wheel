@@ -27,11 +27,13 @@ class NuImagesDataset(Dataset):
         self.root = Path(root)
         label_file = self.root / f"{split}_label_inspection.csv"
 
-        with open(label_file, newline="", encoding="utf-8-sig") as f:
-            self.day_night_labels = {
-                 row["filename"].replace("\\", "/"): row["label"]
-                 for row in csv.DictReader(f)
-         }
+        self.day_night_labels = {}
+        if label_file.exists():  # only the (commented-out) day/night sampler reads these labels
+            with open(label_file, newline="", encoding="utf-8-sig") as f:
+                self.day_night_labels = {
+                     row["filename"].replace("\\", "/"): row["label"]
+                     for row in csv.DictReader(f)
+             }
         self.nuim = NuImages(
             dataroot=str(root),
             version=f"v1.0-{split}",
