@@ -19,7 +19,14 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
 from .detectors import yolox
-from .data.dataset_loader import NuImagesDataset, yolox_collate_fn, make_weighted_sampler
+from .data.dataset_loader import (
+    NuImagesDataset, 
+    yolox_collate_fn, 
+    make_weighted_sampler, 
+    NightSampler,
+    night_mask,
+)
+from .data.group_dro import GroupDRO
 
 SEED = 0 
 LOSS_KEYS = ("total_loss", "iou_loss", "conf_loss", "cls_loss", "l1_loss")
@@ -466,6 +473,8 @@ def train_yolox_tuned(
         age_debiasing=False,
         age_loss_ratio=1.0,
         sampler_boost=1.0,
+        night_debias=False,
+        dro_step_size=0.01,
         early_stop_patience=None,
     ):
     """Fine-tune YOLOX for at most `epochs` epochs.
@@ -495,7 +504,17 @@ def train_yolox_tuned(
 
     # person_only also with age debiasing: class 1 is "bicycle" in the COCO head; the child flag travels in column 5
     dataset = NuImagesDataset(root=dataset_dir, split="train", person_only=True, age_debiasing=age_debiasing)
-    sampler = make_weighted_sampler(dataset, sampler_boost, SEED) if age_debiasing else None
+    sample = None
+    if age_debiasing:
+        sampler = make_weighted_sampler(dataset, sampler_boost, SEED)
+    elif night_debiasing:
+        sampler = NightSampler(
+            night_mask(dataset), 
+            batch_size=batch_size,
+            night_per_batch=1,
+        )
+    
+    
     workers = min(8, os.cpu_count() - 1 or 1)
     dataloader = DataLoader(
         dataset, 
@@ -521,6 +540,10 @@ def train_yolox_tuned(
         worker_init_fn=init_worker if workers > 0 else None,
     )
 
+    group_dro = none
+    if night_debias:
+        group_dro = GroupDRO(step_size=dro_step_size).to(device)
+
     iters_per_epoch = len(dataloader)
     total_iters = epochs * iters_per_epoch
     warmup_steps = len(dataloader) * (WARMUP_EPOCHS if epochs > 1 else 0)
@@ -542,19 +565,23 @@ def train_yolox_tuned(
     best_val, best_epoch = float("inf"), 0
 
     for epoch in range(epochs):
+        if night_debias:
+            sampler.set_epoch(epoch)
         model.train()
         model.bbox_head.use_l1 = epoch >= epochs - L1_LAST_EPOCHS
         running = torch.zeros(len(LOSS_KEYS), device=device, dtype=torch.float32)
         window = 0
         t0 = time.time()
 
-        for i, (imgs, targets) in enumerate(dataloader):
+        for i, (imgs, targets, group_ids) in enumerate(dataloader):
             imgs = imgs.to(device, non_blocking=True).float()
             if device_type == "cuda":
                 imgs = imgs.to(memory_format=torch.channels_last)
             if age_debiasing:
                 targets = with_loss_weights(targets, age_loss_ratio)
             targets = targets.to(device, non_blocking=True)
+            if night_debias:
+                group_ids = group_ids.to(device, non_blocking=True)
 
             with torch.autocast(device_type, dtype=torch.float16, enabled=use_amp):
                 outputs = model(imgs, targets)
@@ -566,6 +593,26 @@ def train_yolox_tuned(
             scaler.update()
             scheduler.step()
             ema.update()
+
+            if night_debias:
+                with torch.no_grad():
+                    group_losses, group_present = (
+                        group_dro.compute_group_losses(
+                            outputs["per_image_loss_sum"],
+                            outputs["per_image_fg_count"],
+                            group_ids
+                        )
+                    )
+
+                    day_loss = (
+                        f"{group_losses[0].item():.4f}"
+                        if group_present[0] else "N/A"
+                    )
+
+                    night_loss = (
+                        f"{group_losses[1].item():.4f}"
+                        if group_present[1] else "N/A"
+                    )
 
             running += torch.stack(
                 [torch.as_tensor(outputs[k], device=device).detach().float() for k in LOSS_KEYS]
@@ -604,7 +651,6 @@ def main():
 
     parser.add_argument("--nuimages-root", type=str, default=None, help="Path to nuimages folder (has samples folder & v1.0-{split} folder)")
     parser.add_argument("--weights-dir", type=str, default=None, help="Path to weights folder")
-    parser.add_argument("--night-debias", action="store_true", help="fine-tune to debias night")
     parser.add_argument("--num-epochs", type=int, default=75, help="maximum number of epochs to fine-tune")
     parser.add_argument(
         "--early-stop",
@@ -620,6 +666,9 @@ def main():
     parser.add_argument("--age-debias", action="store_true", help="fine-tune to debias age")
     parser.add_argument("--age-loss-ratio", type=float, default=1.0, help="a child's box counts this many times an adult's")
     parser.add_argument("--age-sampler-boost", type=float, default=1.0, help="draw images with children this many times more often")
+    
+    parser.add_argument("--night-debias", action="store_true", help="fine-tune to debias night")
+    parser.add_argument("--dro-step-size", type=float, default=0.01, help="step size for DRO updates")
     args = parser.parse_args()
 
     nuimages_dir: Path = Path(args.nuimages_root)
@@ -632,7 +681,7 @@ def main():
 
     if args.age_debias:
         # alpha 1: with_loss_weights already applies the ratio; alpha = ratio would apply it twice
-        yolox_model = yolox.build(weight_alpha=1.0)
+        yolox_model = yolox.build(weight_alpha=1.0, num_classes=1)
         train_yolox_tuned(
             yolox_model, yolox_weights, nuimages_dir, output_dir, args.num_epochs, args.batch_size, device,
             age_debiasing=True,
@@ -640,8 +689,16 @@ def main():
             sampler_boost=args.age_sampler_boost,
             early_stop_patience=EARLY_STOP_PATIENCE if args.early_stop else None,
         )
+    elif: args.night_debias:
+        yolox_model = yolox.build(num_classes=1)
+        train_yolox_tuned(
+            yolox_model, yolox_weights, nuimages_dir, output_dir, args.num_epochs, args.batch_size, device,
+            night_debias=True,
+            dro_step_size=args.dro_step_size,
+            early_stop_patience=EARLY_STOP_PATIENCE if args.early_stop else None,
+        )
     else:
-        yolox_model = yolox.build()
+        yolox_model = yolox.build(num_classes=1)
         train_yolox_tuned(
             yolox_model, yolox_weights, nuimages_dir, output_dir, args.num_epochs, args.batch_size, device,
             age_debiasing=False,

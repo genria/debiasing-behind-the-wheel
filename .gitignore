@@ -19,7 +19,7 @@ env/
 # Dataset files
 nuimages/
 datasets/
-data/
+# data/
 *.npy
 *.npz
 

@@ -262,6 +262,7 @@ class YOLOXHead(nn.Module):
         self.use_l1 = False
         self.decode_in_inference = True
         self.weight_alpha = weight_alpha
+        self.weight_objectness = False
 
         self.multi_level_cls_convs = nn.ModuleList(
             nn.Sequential(
@@ -525,11 +526,13 @@ class YOLOXHead(nn.Module):
         fg_masks = []
         fg_weights = []
         obj_weights = []
+        per_image_fg_count = []
 
         num_fg = 0.0
         num_gts = 0.0
 
         for batch_idx in range(outputs.shape[0]):
+            num_fg_img = 0
             num_gt = int(nlabel[batch_idx])
             num_gts += num_gt
             if num_gt == 0:
@@ -615,7 +618,8 @@ class YOLOXHead(nn.Module):
                 gt_weights = 1.0 + self.weight_alpha * (gt_weights - 1.0)
                 weight_fg = gt_weights[matched_gt_inds]
                 weight_obj = outputs.new_ones(total_num_anchors)
-                weight_obj[fg_mask] = weight_fg
+                if self.weight_objectness:
+                    weight_obj[fg_mask] = weight_fg
 
                 if self.use_l1:
                     l1_target = self.get_l1_target(
@@ -632,8 +636,50 @@ class YOLOXHead(nn.Module):
             fg_masks.append(fg_mask)
             fg_weights.append(weight_fg)
             obj_weights.append(weight_obj)
+            per_image_fg_count.append(num_fg_img)
             if self.use_l1:
                 l1_targets.append(l1_target)
+
+        # individual image loss contribution
+        per_image_loss_sum = []
+        
+        for i in range(outputs.shape[0]):   #batch size       
+            image_fg_mask = fg_masks[i]
+
+            # sum of localization losses
+            image_loss_iou = self.iou_loss(
+
+                bbox_preds[i][image_fg_mask], reg_targets[i]
+            ).sum()
+            # sum of objectness losses
+            image_loss_obj = self.bcewithlog_loss(
+                obj_preds[i], obj_targets[i]
+            ).sum()
+            
+            image_loss_cls = self.bcewithlog_loss(
+                cls_preds[i][image_fg_mask], cls_targets[i]
+            ).sum()
+
+            # keep or delete --> decide later
+            if self.use_l1:
+                image_loss_l1 = self.l1_loss(
+                    origin_preds[i][image_fg_mask], l1_targets[i]
+                ).sum()
+
+            else:
+                image_loss_l1 = 0.0
+
+
+            image_loss = (
+
+                5.0 * image_loss_iou + image_loss_obj + image_loss_cls + image_loss_l1
+            )
+
+            per_image_loss_sum.append(image_loss)
+
+        per_image_loss_sum = torch.stack(per_image_loss_sum)
+
+        per_image_fg_count = torch.tensor(per_image_fg_count, device=outputs.device, dtype=torch.long)
 
         cls_targets = torch.cat(cls_targets, 0)
         reg_targets = torch.cat(reg_targets, 0)
@@ -645,21 +691,22 @@ class YOLOXHead(nn.Module):
             l1_targets = torch.cat(l1_targets, 0)
 
         num_fg = max(num_fg, 1)
+        norm = fg_weights.sum().clamp(min=1.0) if self.weight_alpha > 0 else num_fg
         loss_iou = (
             self.iou_loss(bbox_preds.view(-1, 4)[fg_masks], reg_targets).view(-1) * fg_weights
-        ).sum() / num_fg
+        ).sum() / norm
         loss_obj = (
             self.bcewithlog_loss(obj_preds.view(-1, 1), obj_targets).view(-1) * obj_weights
-        ).sum() / num_fg
+        ).sum() / norm
         loss_cls = (
             self.bcewithlog_loss(
                 cls_preds.view(-1, self.num_classes)[fg_masks], cls_targets
             ).sum(1) * fg_weights
-        ).sum() / num_fg
+        ).sum() / norm
         if self.use_l1:
             loss_l1 = (
                 self.l1_loss(origin_preds.view(-1, 4)[fg_masks], l1_targets).sum(1) * fg_weights
-            ).sum() / num_fg
+            ).sum() / norm
         else:
             loss_l1 = 0.0
 
@@ -673,6 +720,8 @@ class YOLOXHead(nn.Module):
             loss_cls,
             loss_l1,
             num_fg / max(num_gts, 1),
+            per_image_loss_sum,
+            per_image_fg_count
         )
 
 
@@ -691,7 +740,7 @@ class YOLOX(nn.Module):
         fpn_outs = self.neck(self.backbone(x))
 
         if self.training and targets is not None:
-            loss, iou_loss, conf_loss, cls_loss, l1_loss, num_fg = self.bbox_head(fpn_outs, targets, x)
+            loss, iou_loss, conf_loss, cls_loss, l1_loss, num_fg, per_image_loss_sum, per_image_fg_count = self.bbox_head(fpn_outs, targets, x)
 
             outputs = {
                 "total_loss": loss,
@@ -700,6 +749,8 @@ class YOLOX(nn.Module):
                 "conf_loss": conf_loss,
                 "cls_loss": cls_loss,
                 "num_fg": num_fg,
+                "per_image_loss_sum": per_image_loss_sum,
+                "per_image_fg_count": per_image_fg_count,
             }
         else:
             outputs = self.bbox_head(fpn_outs)
