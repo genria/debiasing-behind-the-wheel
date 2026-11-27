@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help in-container deps lint typecheck test check format clean image container shell data convert detect evaluate parity report
+.PHONY: help in-container deps lint typecheck test check format clean image container shell data convert detect evaluate parity yolox-report report
 
 ## Stop unless running inside the work container, so nothing is installed or cached on the host
 in-container:
@@ -48,9 +48,14 @@ detect: in-container
 evaluate: in-container
 	uv run python -m dbtw.evaluate
 
-# Run parity layers 1-3 on the verified data and our detections; write their tables to results/parity/
+## The paper's parity layers 1-3 still run with: uv run pytest -m parity. ARGS passes options to the module.
+# Compare authors' YOLOX-X with YOLOX-S baseline and fine-tuned: fairness tables in results/yolox_comparison/
 parity: in-container
-	uv run pytest -m parity
+	uv run python -u -m dbtw.yolox_comparison $(ARGS)
+
+# Write the YOLOX comparison report (tables and figures) from make parity's tables into results/yolox_comparison/report/
+yolox-report: in-container
+	uv run python -m dbtw.yolox_report $(ARGS)
 
 # Draw the figures from the committed tables into results/figures/
 report: in-container

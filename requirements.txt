@@ -1,0 +1,9 @@
+# Core dependencies used by the YOLOX / nuImages baseline.
+# Install a CUDA-compatible PyTorch build for your GPU before installing this file.
+# Exact versions should be aligned with the project's pyproject.toml / uv.lock.
+torch
+torchvision
+numpy
+opencv-python
+nuimages-devkit
+h5py

@@ -18,7 +18,10 @@ list:
 - `exit_status` and `finished_utc`
 """
 
-import fcntl
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 import json
 import os
 import subprocess
@@ -140,7 +143,8 @@ def finish_run(
     }
     manifest.parent.mkdir(parents=True, exist_ok=True)
     with manifest.open("a+") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
+        if fcntl is not None:
+            fcntl.flock(f, fcntl.LOCK_EX)
         f.seek(0)
         text = f.read()
         entries: list[object] = json.loads(text) if text.strip() else []

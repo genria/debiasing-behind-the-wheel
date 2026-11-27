@@ -1,4 +1,4 @@
-"""Parity layers, on the verified external data. Marked `parity`: run by `make parity`, never by `make test`."""
+"""Parity layers, on the verified external data. Marked `parity`: run by `uv run pytest -m parity`, not `make test`."""
 
 import pytest
 
