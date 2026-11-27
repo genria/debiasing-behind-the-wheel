@@ -254,12 +254,14 @@ class YOLOXPAFPN(nn.Module):
 class YOLOXHead(nn.Module):
     """The head: separate convolutions per level, with MMDetection's `multi_level_*` names."""
 
-    def __init__(self):
+    def __init__(self, num_classes: int=None, weight_alpha: float=0.0):
+        """Build two 3x3 convolutions per branch and the three predictors, for each of the three levels."""
         super().__init__()
-        self.num_classes = NUM_CLASSES
+        self.num_classes = num_classes if num_classes is not None else NUM_CLASSES
         levels = range(len(STRIDES))
         self.use_l1 = False
         self.decode_in_inference = True
+        self.weight_alpha = weight_alpha
 
         self.multi_level_cls_convs = nn.ModuleList(
             nn.Sequential(
@@ -276,7 +278,7 @@ class YOLOXHead(nn.Module):
         )
 
         self.multi_level_conv_cls = nn.ModuleList(
-            nn.Conv2d(128, NUM_CLASSES, 1) for _ in levels
+            nn.Conv2d(128, self.num_classes, 1) for _ in levels
         )
         self.multi_level_conv_reg = nn.ModuleList(
             nn.Conv2d(128, 4, 1) for _ in levels
@@ -336,6 +338,9 @@ class YOLOXHead(nn.Module):
         )
 
     def get_output_and_grid(self, output, stride):
+        # AMP: decode boxes in fp32
+        output = output.float()
+
         b, _, h, w = output.shape
         yv, xv = torch.meshgrid(torch.arange(h, device=output.device), torch.arange(w, device=output.device), indexing="ij")
         grid = torch.stack((xv, yv), 2).view(1, h * w, 2).to(output.dtype)
@@ -393,7 +398,8 @@ class YOLOXHead(nn.Module):
         matching_matrix = torch.zeros_like(cost)
         candidate_k = min(10, pair_wise_ious.shape[1])
         topk_ious, _ = torch.topk(pair_wise_ious, candidate_k, dim=1)
-        dynamic_ks = torch.clamp(topk_ious.sum(1).int(), min=1)
+        # add .tolist() to do one sync instead of one per GT
+        dynamic_ks = torch.clamp(topk_ious.sum(1).int(), min=1).tolist()
 
         for gt_idx in range(num_gt):
             _, pos_idx = torch.topk(cost[gt_idx], k=int(dynamic_ks[gt_idx]), largest=False)
@@ -459,10 +465,12 @@ class YOLOXHead(nn.Module):
         gt_one_hot = F.one_hot(gt_classes.long(), self.num_classes).float()
         gt_one_hot = gt_one_hot.unsqueeze(1).expand(-1, num_candidates, -1)
         cls_prob = (candidate_cls.float().sigmoid() * candidate_obj.float().sigmoid()).sqrt()
-        cls_cost = F.binary_cross_entropy(
-            cls_prob.unsqueeze(0).expand(num_gt, -1, -1),
-            gt_one_hot, reduction="none",
-        ).sum(-1)
+        # add with statement since BCE is not autocase-safe
+        with torch.autocast(device_type=cls_prob.device.type, enabled=False):
+            cls_cost = F.binary_cross_entropy(
+                cls_prob.unsqueeze(0).expand(num_gt, -1, -1),
+                gt_one_hot, reduction="none",
+            ).sum(-1)
         cost = cls_cost + 3.0 * iou_cost + 100000.0 * (~in_boxes_and_center).float()
         num_fg, matched_classes, matched_ious, matched_gt_inds = self.dynamic_k_matching(
             cost, pair_wise_ious, gt_classes, num_gt, fg_mask
@@ -497,6 +505,8 @@ class YOLOXHead(nn.Module):
         bbox_preds = outputs[:, :, :4]  # [batch, n_anchors_all, 4]
         obj_preds = outputs[:, :, 4:5]  # [batch, n_anchors_all, 1]
         cls_preds = outputs[:, :, 5:]  # [batch, n_anchors_all, n_cls]
+        # labels is the batched (B, N, C) tensor: column 5, when present, holds a per-box loss weight
+        has_weights = bool((labels[:, :, 5] != 0).any()) if labels.shape[2] > 5 else False
 
         # calculate targets
         nlabel = ((labels[:, :, 3] > 0) & (labels[:, :, 4] > 0)).sum(dim=1)  # number of objects
@@ -514,6 +524,8 @@ class YOLOXHead(nn.Module):
         obj_targets = []
         fg_masks = [] 
         per_image_fg_count = []
+        fg_weights = []
+        obj_weights = []
 
         num_fg = 0.0
         num_gts = 0.0
@@ -528,6 +540,8 @@ class YOLOXHead(nn.Module):
                 l1_target = outputs.new_zeros((0, 4))
                 obj_target = outputs.new_zeros((total_num_anchors, 1))
                 fg_mask = outputs.new_zeros(total_num_anchors).bool()
+                weight_fg = outputs.new_zeros(0)  # no foreground anchor in an image without boxes
+                weight_obj = outputs.new_ones(total_num_anchors)  # unweighted objectness on background anchors
             else:
                 gt_bboxes_per_image = labels[batch_idx, :num_gt, 1:5]
                 gt_classes = labels[batch_idx, :num_gt, 0]
@@ -593,6 +607,18 @@ class YOLOXHead(nn.Module):
                 ) * pred_ious_this_matching.unsqueeze(-1)
                 obj_target = fg_mask.unsqueeze(-1)
                 reg_target = gt_bboxes_per_image[matched_gt_inds]
+
+                if has_weights:
+                    w = labels[batch_idx, :num_gt, 5].to(outputs.device)
+                    gt_weights = torch.where(w > 0, w, torch.ones_like(w))
+                else:
+                    gt_weights = outputs.new_ones(num_gt)
+
+                gt_weights = 1.0 + self.weight_alpha * (gt_weights - 1.0)
+                weight_fg = gt_weights[matched_gt_inds]
+                weight_obj = outputs.new_ones(total_num_anchors)
+                weight_obj[fg_mask] = weight_fg
+
                 if self.use_l1:
                     l1_target = self.get_l1_target(
                         outputs.new_zeros((num_fg_img, 4)),
@@ -609,6 +635,8 @@ class YOLOXHead(nn.Module):
             per_image_fg_count.append(num_fg_img)
             
 
+            fg_weights.append(weight_fg)
+            obj_weights.append(weight_obj)
             if self.use_l1:
                 l1_targets.append(l1_target)
 
@@ -659,26 +687,26 @@ class YOLOXHead(nn.Module):
         reg_targets = torch.cat(reg_targets, 0)
         obj_targets = torch.cat(obj_targets, 0)
         fg_masks = torch.cat(fg_masks, 0)
-       
-        
+        fg_weights = torch.cat(fg_weights, 0)
+        obj_weights = torch.cat(obj_weights, 0)
         if self.use_l1:
             l1_targets = torch.cat(l1_targets, 0) 
 
         num_fg = max(num_fg, 1) 
         loss_iou = (
-            self.iou_loss(bbox_preds.view(-1, 4)[fg_masks], reg_targets)
+            self.iou_loss(bbox_preds.view(-1, 4)[fg_masks], reg_targets).view(-1) * fg_weights
         ).sum() / num_fg
         loss_obj = (
-            self.bcewithlog_loss(obj_preds.view(-1, 1), obj_targets)
+            self.bcewithlog_loss(obj_preds.view(-1, 1), obj_targets).view(-1) * obj_weights
         ).sum() / num_fg
         loss_cls = (
             self.bcewithlog_loss(
                 cls_preds.view(-1, self.num_classes)[fg_masks], cls_targets
-            )
+            ).sum(1) * fg_weights
         ).sum() / num_fg
         if self.use_l1:
             loss_l1 = (
-                self.l1_loss(origin_preds.view(-1, 4)[fg_masks], l1_targets)
+                self.l1_loss(origin_preds.view(-1, 4)[fg_masks], l1_targets).sum(1) * fg_weights
             ).sum() / num_fg
         else:
             loss_l1 = 0.0
@@ -701,12 +729,12 @@ class YOLOXHead(nn.Module):
 class YOLOX(nn.Module):
     """The whole detector, with MMDetection's attribute names."""
 
-    def __init__(self):
+    def __init__(self, num_classes: int=None, weight_alpha: float=0.0):
         """Build the backbone, neck and head; weights come from `load_state_dict`."""
         super().__init__()
         self.backbone = CSPDarknet()
         self.neck = YOLOXPAFPN()
-        self.bbox_head = YOLOXHead()
+        self.bbox_head = YOLOXHead(num_classes, weight_alpha=weight_alpha)
 
     def forward(self, x: torch.Tensor, targets = None) -> list[tuple[torch.Tensor, torch.Tensor, torch.Tensor]]:
         """The head's outputs per level for a (1, 3, 640, 640) image."""
@@ -731,9 +759,9 @@ class YOLOX(nn.Module):
         return outputs
 
 
-def build() -> YOLOX:
+def build(num_classes: int=None, weight_alpha: float=0.0) -> YOLOX:
     """The YOLOX-X, in eval mode, without weights."""
-    return YOLOX().eval()
+    return YOLOX(num_classes, weight_alpha=weight_alpha).eval()
 
 
 def prepare(image_bgr: np.ndarray, device: torch.device) -> Prepared:

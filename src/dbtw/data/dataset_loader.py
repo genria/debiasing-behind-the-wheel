@@ -27,25 +27,27 @@ class NuImagesDataset(Dataset):
         self,
         root: str | Path,
         split: str,
-        preproc: bool,
-        person_only: bool = False,
         return_group: bool = False
+        person_only: bool = False,
+        age_debiasing: bool = False,
     ):
         self.root = Path(root)
+        self.age_debiasing = age_debiasing
         label_file = self.root / f"{split}_label_inspection.csv"
 
-        with open(label_file, newline="", encoding="utf-8-sig") as f:
-            self.day_night_labels = {
-                 row["filename"].replace("\\", "/"): row["label"]
-                 for row in csv.DictReader(f)
-         }
+        self.day_night_labels = {}
+        if label_file.exists():  # only the (commented-out) day/night sampler reads these labels
+            with open(label_file, newline="", encoding="utf-8-sig") as f:
+                self.day_night_labels = {
+                     row["filename"].replace("\\", "/"): row["label"]
+                     for row in csv.DictReader(f)
+             }
         self.nuim = NuImages(
             dataroot=str(root),
             version=f"v1.0-{split}",
             lazy=True
         )
 
-        self.preproc = preproc
         self.person_only = person_only
         self.return_group = return_group
 
@@ -107,13 +109,9 @@ class NuImagesDataset(Dataset):
 
         image_path = self.root / sample["filename"]
 
-        image = cv2.imread(str(image_path))
-       # image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+        image, scale = self.preproc_image(image_path)
 
-        h, w = image.shape[:2]
-
-        bboxes, classes = [], []
-        #print(sample["token"])
+        bboxes, classes, is_child = [], [], []
         for ann in self.anns_per_img[sample["token"]]:
             category = self.nuim.get("category", ann["category_token"])
 
@@ -121,6 +119,10 @@ class NuImagesDataset(Dataset):
 
             if name not in self.class_to_id.keys():
                 continue
+            if self.age_debiasing and name in self.child_classes:
+                is_child.append(True)
+            elif self.age_debiasing and name in self.adult_classes:
+                is_child.append(False)
 
             xmin, ymin, xmax, ymax = ann["bbox"]
 
@@ -129,43 +131,17 @@ class NuImagesDataset(Dataset):
 
         bboxes = np.array(bboxes)
         classes = np.array(classes)
-        targets = self._convert_labels(classes, bboxes)
+        is_child = np.array(is_child)
+        targets = self._convert_labels(classes, bboxes, is_child)
+        # Scale bounding boxes
+        targets[:, 1:5] *= scale
 
 
-
-#  to detect pedestrians map adult & child to COCO person(0)
+        #  to detect pedestrians map adult & child to COCO person(0)
         if self.person_only and targets.numel() > 0:
             targets[:, 0] = 0
-        
-        if self.preproc:
-            input_size = 640
 
-            h, w = image.shape[:2]
-            scale = min(input_size / h, input_size / w)
-
-            new_w = int(w * scale)
-            new_h = int(h * scale)
-
-            resized = cv2.resize(image, (new_w, new_h), interpolation=cv2.INTER_LINEAR
-            )
-
-            padded = np.full(
-             (input_size, input_size, 3),
-              114,
-              dtype=np.uint8
-            )
-
-            padded[:new_h, :new_w] = resized
-            image = padded
-
-         # Scale bounding boxes
-            targets[:, 1:5] *= scale
-
-        # Convert image to PyTorch tensor
-        image = torch.from_numpy(
-            image.transpose(2, 0, 1).copy()
-        ).float()
-
+            
         if self.return_group:
                         filename = sample["filename"].replace("\\", "/")
 
@@ -180,10 +156,36 @@ class NuImagesDataset(Dataset):
 
                         return image, targets, group_id
 
-        return image, targets
+        return image, targets, None
+      
 
+    def preproc_image(self, image_path: str):
+        input_size = 640
+        image = cv2.imread(str(image_path))
 
+        h, w = image.shape[:2]
 
+        scale = min(input_size / h, input_size / w)
+
+         # Scale bounding boxes
+            targets[:, 1:5] *= scale
+
+        # Convert image to PyTorch tensor
+        image = torch.from_numpy(
+            image.transpose(2, 0, 1).copy()
+        ).float()
+
+        
+
+        padded[:new_h, :new_w] = resized
+        image = padded
+
+        # Convert image to PyTorch tensor
+        image = torch.from_numpy(
+            image.transpose(2, 0, 1).copy()
+        ).float()
+
+        return image, scale
   
     
     def get_weighted_sampler(self):
@@ -257,18 +259,21 @@ class NuImagesDataset(Dataset):
        # ) 
 
 
-    def _convert_labels(self, classes, bboxes):
+    def _convert_labels(self, classes, bboxes, is_child):
         w, h = bboxes[:, 2] - bboxes[:, 0], bboxes[:, 3] - bboxes[:, 1]
         keep = np.minimum(w, h) > 1
         boxes, w, h, classes = bboxes[keep], w[keep], h[keep], classes[keep]
+        if self.age_debiasing:  # is_child is empty otherwise
+            is_child = is_child[keep]
 
         order = np.argsort(-(w*h))
-        labels = torch.zeros(len(order), 5)
+        labels = torch.zeros(len(order), 6)
         labels[:, 0] = torch.from_numpy(classes[order])
         labels[:, 1] = torch.from_numpy((boxes[order, 0] + boxes[order, 2]) / 2)
         labels[:, 2] = torch.from_numpy((boxes[order, 1] + boxes[order, 3]) / 2)
         labels[:, 3] = torch.from_numpy(w[order])
         labels[:, 4] = torch.from_numpy(h[order])
+        labels[:, 5] = torch.from_numpy(is_child[order]) if self.age_debiasing else torch.zeros(len(order))
 
         return labels
 
@@ -276,17 +281,14 @@ def yolox_collate_fn(batch):
 
     has_groups = len(batch[0]) == 3
 
-    if has_groups:
-        images, targets, group_ids = zip(*batch)
-    else:
-        images, targets = zip(*batch)
+    images, targets, group_ids = zip(*batch)
 
     images = torch.stack(images, dim=0)
 
     max_boxes = max(t.shape[0] for t in targets)
 
     padded_targets = torch.zeros(
-        (len(targets), max_boxes, 5),
+        (len(targets), max_boxes, targets[0].shape[1]),  # 6 columns: class, cx, cy, w, h, is_child
         dtype=torch.float32
     )
 
@@ -299,6 +301,27 @@ def yolox_collate_fn(batch):
             dtype=torch.long
         )
 
-        return images, padded_targets, group_ids
+  return images, padded_targets, group_ids
+ 
 
-    return images, padded_targets
+def make_weighted_sampler(dataset: NuImagesDataset, child_image_boost: float, seed: int):
+    """Draw images with any child annotation `child_image_boost` times more often than the others.
+
+    One weight per image (per entry of `dataset.samples`), so the weights line up with the dataset's indices.
+    """
+    generator = torch.Generator().manual_seed(seed)
+    child_tokens = {cat["token"] for cat in dataset.nuim.category if cat["name"] in dataset.child_classes}
+
+    weights = [
+        child_image_boost
+        if any(ann["category_token"] in child_tokens for ann in dataset.anns_per_img[sample["token"]])
+        else 1.0
+        for sample in dataset.samples
+    ]
+
+    return WeightedRandomSampler(
+        torch.tensor(weights, dtype=torch.double),
+        num_samples=len(dataset),
+        replacement=True,
+        generator=generator,
+    )

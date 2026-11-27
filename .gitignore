@@ -30,7 +30,7 @@ datasets/
 *.safetensors
 
 # Training outputs
-results/
+results/smoke_scratch/
 runs/
 checkpoints/
 logs/
