@@ -344,7 +344,7 @@ class YOLOXHead(nn.Module):
         b, _, h, w = output.shape
         yv, xv = torch.meshgrid(torch.arange(h, device=output.device), torch.arange(w, device=output.device), indexing="ij")
         grid = torch.stack((xv, yv), 2).view(1, h * w, 2).to(output.dtype)
-        output = output.permute(0, 2, 3, 1).reshape(b, h * w, 5 + NUM_CLASSES)  # n_anchors == 1
+        output = output.permute(0, 2, 3, 1).reshape(b, h * w, 5 + self.num_classes)  # n_anchors == 1
         xy = (output[..., :2] + grid) * stride
         wh = torch.exp(output[..., 2:4]) * stride
         return torch.cat([xy, wh, output[..., 4:]], -1), grid
@@ -640,46 +640,61 @@ class YOLOXHead(nn.Module):
             if self.use_l1:
                 l1_targets.append(l1_target)
 
-        # individual image loss contribution
+        # Individual image loss contributions
         per_image_loss_sum = []
-        
-        for i in range(outputs.shape[0]):   #batch size       
+
+        for i in range(outputs.shape[0]):
             image_fg_mask = fg_masks[i]
 
-# sum of localization losses
-            image_loss_iou = self.iou_loss(
-
-                bbox_preds[i][image_fg_mask], reg_targets[i]
-            ).sum()
-    # sum of objectness losses
-            image_loss_obj = self.bcewithlog_loss(
-                obj_preds[i], obj_targets[i]
-            ).sum()
-            
-            image_loss_cls = self.bcewithlog_loss(
-                cls_preds[i][image_fg_mask], cls_targets[i]
+            image_loss_iou = (
+                self.iou_loss(
+                    bbox_preds[i][image_fg_mask],
+                    reg_targets[i]
+                ).view(-1) * fg_weights[i]
             ).sum()
 
-# keep or delete --> decide later
+            image_loss_obj = (
+                self.bcewithlog_loss(
+                    obj_preds[i],
+                    obj_targets[i]
+                ).view(-1) * obj_weights[i]
+            ).sum()
+
+            image_loss_cls = (
+                self.bcewithlog_loss(
+                    cls_preds[i][image_fg_mask],
+                    cls_targets[i]
+                ).sum(1) * fg_weights[i]
+            ).sum()
+
             if self.use_l1:
-                image_loss_l1 = self.l1_loss(
-                    origin_preds[i][image_fg_mask], l1_targets[i]
+                image_loss_l1 = (
+                    self.l1_loss(
+                        origin_preds[i][image_fg_mask],
+                        l1_targets[i]
+                    ).sum(1) * fg_weights[i]
                 ).sum()
-
             else:
                 image_loss_l1 = 0.0
 
-
             image_loss = (
-
-                5.0 * image_loss_iou + image_loss_obj + image_loss_cls + image_loss_l1
+                5.0 * image_loss_iou
+                + image_loss_obj
+                + image_loss_cls
+                + image_loss_l1
             )
 
             per_image_loss_sum.append(image_loss)
 
-        per_image_loss_sum = torch.stack(per_image_loss_sum)
+        per_image_loss_sum = torch.stack(
+            per_image_loss_sum
+        )
 
-        per_image_fg_count = torch.tensor(per_image_fg_count, device=outputs.device, dtype=torch.long)
+        per_image_fg_count = torch.tensor(
+            per_image_fg_count,
+            device=outputs.device,
+            dtype=torch.long
+        )
 
 
         

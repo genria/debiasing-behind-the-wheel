@@ -333,8 +333,7 @@ def train_yolox_simple(model, weights, dataset_dir, output_dir, epochs, batch_si
     training_dataset = NuImagesDataset(
         root=dataset_dir,
         split="train",
-        preproc=True,
-        person_only=True
+        person_only=True,
         return_group=night_debias
     )
 
@@ -536,6 +535,8 @@ def train_yolox_tuned(
         dataset_dir, 
         output_dir, 
         epochs,
+        batch_size: int,
+        device,
         preproc = True,
         person_only = True,
         batch_size,
@@ -580,7 +581,7 @@ def train_yolox_tuned(
     model.train()
 
     # person_only also with age debiasing: class 1 is "bicycle" in the COCO head; the child flag travels in column 5
-    dataset = NuImagesDataset(root=dataset_dir, split="train", person_only=True, age_debiasing=age_debiasing)
+    dataset = NuImagesDataset(root=dataset_dir, split="train", person_only=True, age_debiasing=age_debiasing, return_group=night_debias)
     sampler = make_weighted_sampler(dataset, sampler_boost, SEED) if age_debiasing else None
     workers = min(8, os.cpu_count() - 1 or 1)
     dataloader = DataLoader(
@@ -590,13 +591,13 @@ def train_yolox_tuned(
         num_workers= workers,
         pin_memory= device_type == "cuda",
         collate_fn=yolox_collate_fn,
-        shuffle = True,
+        shuffle=(sampler is None),
         persistent_workers= workers > 0,
         prefetch_factor=4 if workers > 0 else 0,
         drop_last=True,
         worker_init_fn=init_worker if workers > 0 else None
     )
-    validation_dataset = NuImagesDataset(root=dataset_dir, split="val", person_only=True)
+    validation_dataset = NuImagesDataset(root=dataset_dir, split="val", person_only=True, return_group=False)
     validation_dataloader = DataLoader(
         validation_dataset,
         batch_size=batch_size,
@@ -625,44 +626,124 @@ def train_yolox_tuned(
         milestones=[warmup_steps]
     )
 
-    save_path = Path(output_dir) / "yolox_tuned_finetuned.pth"
+    if night_debias:
+        model_name = "yolox_group_dro"
+    elif age_debiasing:
+        model_name = "yolox_age_debias"
+    else:
+        model_name = "yolox_tuned"
+
     best_val, best_epoch = float("inf"), 0
 
     for epoch in range(epochs):
         model.train()
-        model.bbox_head.use_l1 = epoch >= epochs - L1_LAST_EPOCHS
-        running = torch.zeros(len(LOSS_KEYS), device=device, dtype=torch.float32)
+        model.bbox_head.use_l1 = (
+            epoch >= epochs - L1_LAST_EPOCHS
+        )
+
+        running = torch.zeros(
+            len(LOSS_KEYS),
+            device=device,
+            dtype=torch.float32
+        )
+
+        robust_running = torch.zeros(
+            (), device=device, dtype=torch.float32
+        )
+
         window = 0
         t0 = time.time()
 
-        for i, (imgs, targets, group_ids) in enumerate(dataloader):
-            imgs = imgs.to(device, non_blocking=True).float()
+        for i, batch in enumerate(dataloader):
+
+            # Unpack the batch
+            if night_debias:
+                imgs, targets, group_ids = batch
+                group_ids = group_ids.to(
+                    device, non_blocking=True
+                )
+            else:
+                imgs, targets = batch
+
+            imgs = imgs.to(
+                device, non_blocking=True
+            ).float()
+
             if device_type == "cuda":
-                imgs = imgs.to(memory_format=torch.channels_last)
+                imgs = imgs.to(
+                    memory_format=torch.channels_last
+                )
+
             if age_debiasing:
-                targets = with_loss_weights(targets, age_loss_ratio)
-            targets = targets.to(device, non_blocking=True)
-            
-            if night_debiasing:
-              group_ids == group_ids.to(device, non_blocking=True)
+                targets = with_loss_weights(
+                    targets, age_loss_ratio
+                )
 
-            with torch.autocast(device_type, dtype=torch.float16, enabled=use_amp):
+            targets = targets.to(
+                device, non_blocking=True
+            )
+
+            # Forward pass
+            with torch.autocast(
+                device_type,
+                dtype=torch.float16,
+                enabled=use_amp
+            ):
                 outputs = model(imgs, targets)
-            loss = outputs["total_loss"]
 
+            # Select the optimization objective
+            if night_debias:
+                loss = group_dro(
+                    outputs["per_image_loss_sum"].float(),
+                    outputs["per_image_fg_count"],
+                    group_ids
+                )
+            else:
+                loss = outputs["total_loss"]
+
+            # Backpropagation for all training modes
             optimizer.zero_grad(set_to_none=True)
             scaler.scale(loss).backward()
             scaler.step(optimizer)
             scaler.update()
             scheduler.step()
             ema.update()
-            
-            
-            if night_debias:
+
+            # Accumulate standard YOLOX losses
+            running += torch.stack([
+                torch.as_tensor(
+                    outputs[k], device=device
+                ).detach().float()
+                for k in LOSS_KEYS
+            ])
+
+            robust_running += loss.detach().float()
+            window += 1
+
+            # Log every 50 batches or at the end of the epoch
+            if (i + 1) % 50 == 0 or (i + 1) == iters_per_epoch:
+
+                tot, iou, obj, cls, l1 = (
+                    running / window
+                ).tolist()
+
+                print(
+                    f"epoch {epoch + 1}/{epochs} "
+                    f"iter {i + 1}/{iters_per_epoch} "
+                    f"lr {optimizer.param_groups[0]['lr']:.2e} "
+                    f"total {tot:.3f} "
+                    f"iou {iou:.3f} "
+                    f"obj {obj:.3f} "
+                    f"cls {cls:.3f} "
+                    f"l1 {l1:.3f}"
+                )
+
+                # Group DRO diagnostics
+                if night_debias:
                     with torch.no_grad():
                         group_losses, group_present = (
                             group_dro.compute_group_losses(
-                                outputs["per_image_loss_sum"],
+                                outputs["per_image_loss_sum"].float(),
                                 outputs["per_image_fg_count"],
                                 group_ids
                             )
@@ -679,41 +760,72 @@ def train_yolox_tuned(
                         )
 
                         print(
+                            f"Average Group DRO loss: "
+                            f"{(robust_running / window).item():.4f} | "
                             f"Day loss: {day_loss} | "
                             f"Night loss: {night_loss} | "
-                            f"Day weight: {group_dro.group_weights[0].item():.6f} | "
-                            f"Night weight: {group_dro.group_weights[1].item():.6f}"
+                            f"Day weight: "
+                            f"{group_dro.group_weights[0].item():.6f} | "
+                            f"Night weight: "
+                            f"{group_dro.group_weights[1].item():.6f}"
                         )
 
-            running += torch.stack(
-                [torch.as_tensor(outputs[k], device=device).detach().float() for k in LOSS_KEYS]
-            )
-            window += 1
-            if (i+1) % 50 == 0:
-                tot, iou, obj, cls, l1 = (running / window).tolist()
-                print(
-                    f"epoch {epoch + 1}/{epochs} iter {i + 1}/{iters_per_epoch} "
-                    f"lr {optimizer.param_groups[0]['lr']:.2e} total {tot:.3f} iou {iou:.3f} "
-                    f"obj {obj:.3f} cls {cls:.3f} l1 {l1:.3f}"
-                )
                 running.zero_()
+                robust_running.zero_()
                 window = 0
 
-        print(f"epoch {epoch + 1} done in {(time.time() - t0) / 60:.1f} min")
-        save_path = Path(output_dir) / f"yolox_tuned_epoch{epoch + 1}.pth"
-        torch.save(ema.module.state_dict(), save_path)
+        # End of epoch
+        print(
+            f"epoch {epoch + 1} done in "
+            f"{(time.time() - t0) / 60:.1f} min"
+        )
 
-        val_loss = validate(ema.module, validation_dataloader, device, use_amp)
+        save_path = output_dir / (
+            f"{model_name}_epoch{epoch + 1}.pth"
+        )
+
+        torch.save(
+            ema.module.state_dict(),
+            save_path
+        )
+
+        # Validation
+        val_loss = validate(
+            ema.module,
+            validation_dataloader,
+            device,
+            use_amp
+        )
+
         if val_loss < best_val:
-            best_val, best_epoch = val_loss, epoch + 1
-            torch.save(ema.module.state_dict(), output_dir / "yolox_tuned_best.pth")
-            print(f"epoch {epoch + 1}: val loss {val_loss:.4f} (new best, saved)")
+            best_val = val_loss
+            best_epoch = epoch + 1
+
+            torch.save(
+                ema.module.state_dict(),
+                output_dir / f"{model_name}_best.pth"
+            )
+
+            print(
+                f"epoch {epoch + 1}: "
+                f"val loss {val_loss:.4f} "
+                f"(new best, saved)"
+            )
+
         else:
-            print(f"epoch {epoch + 1}: val loss {val_loss:.4f} (best {best_val:.4f} @ epoch {best_epoch})")
-            if early_stop_patience is not None and epoch + 1 - best_epoch > early_stop_patience:
+            print(
+                f"epoch {epoch + 1}: "
+                f"val loss {val_loss:.4f} "
+                f"(best {best_val:.4f} @ epoch {best_epoch})"
+            )
+
+            if (
+                early_stop_patience is not None
+                and epoch + 1 - best_epoch >= early_stop_patience
+            ):
                 print(
-                    f"stopping early: no improvement for {epoch + 1 - best_epoch} epochs "
-                    f"(patience {early_stop_patience})"
+                    f"Stopping early: no improvement for "
+                    f"{epoch + 1 - best_epoch} epochs"
                 )
                 break
 
@@ -760,7 +872,22 @@ def main():
         )
         
     elif args.night_debias:
-      train_yolox_tuned(yolox_model, yolox_weights, nuimages_dir, output_dir, args.num_epochs, args.batch_size, device, night_debias=args.night_debias, dro_step_size=args.dro_step_size)
+        yolox_model = yolox.build()
+
+        train_yolox_tuned(
+              yolox_model,
+              yolox_weights,
+              nuimages_dir,
+              output_dir,
+              args.num_epochs,
+              args.batch_size,
+              device,
+            night_debias=True,
+            dro_step_size=args.dro_step_size,
+            early_stop_patience=(
+                EARLY_STOP_PATIENCE if args.early_stop else None
+            )
+        )
     else:
         yolox_model = yolox.build()
         train_yolox_tuned(

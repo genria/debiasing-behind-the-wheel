@@ -27,7 +27,7 @@ class NuImagesDataset(Dataset):
         self,
         root: str | Path,
         split: str,
-        return_group: bool = False
+        return_group: bool = False,
         person_only: bool = False,
         age_debiasing: bool = False,
     ):
@@ -42,6 +42,11 @@ class NuImagesDataset(Dataset):
                      row["filename"].replace("\\", "/"): row["label"]
                      for row in csv.DictReader(f)
              }
+
+        if return_group and not self.day_night_labels:
+            raise ValueError(
+                f"Day/night labels missing: {label_file}"
+            )
         self.nuim = NuImages(
             dataroot=str(root),
             version=f"v1.0-{split}",
@@ -156,33 +161,41 @@ class NuImagesDataset(Dataset):
 
                         return image, targets, group_id
 
-        return image, targets, None
+        return image, targets
       
 
     def preproc_image(self, image_path: str):
         input_size = 640
         image = cv2.imread(str(image_path))
 
+        if image is None:
+            raise FileNotFoundError(
+                f"Cannot load image: {image_path}"
+            )
+
         h, w = image.shape[:2]
 
         scale = min(input_size / h, input_size / w)
 
-         # Scale bounding boxes
-            targets[:, 1:5] *= scale
+        new_h = int(h * scale)
+        new_w = int(w * scale)
 
-        # Convert image to PyTorch tensor
-        image = torch.from_numpy(
-            image.transpose(2, 0, 1).copy()
-        ).float()
+        resized = cv2.resize(
+            image,
+            (new_w, new_h),
+            interpolation=cv2.INTER_LINEAR
+        )
 
-        
+        padded = np.full(
+            (input_size, input_size, 3),
+            114,
+            dtype=np.uint8
+        )
 
         padded[:new_h, :new_w] = resized
-        image = padded
 
-        # Convert image to PyTorch tensor
         image = torch.from_numpy(
-            image.transpose(2, 0, 1).copy()
+            padded.transpose(2, 0, 1).copy()
         ).float()
 
         return image, scale
@@ -273,7 +286,10 @@ class NuImagesDataset(Dataset):
         labels[:, 2] = torch.from_numpy((boxes[order, 1] + boxes[order, 3]) / 2)
         labels[:, 3] = torch.from_numpy(w[order])
         labels[:, 4] = torch.from_numpy(h[order])
-        labels[:, 5] = torch.from_numpy(is_child[order]) if self.age_debiasing else torch.zeros(len(order))
+        if self.age_debiasing:
+            labels[:, 5] = torch.from_numpy(is_child[order])
+        else:
+            labels[:, 5] = 1.0
 
         return labels
 
@@ -281,14 +297,17 @@ def yolox_collate_fn(batch):
 
     has_groups = len(batch[0]) == 3
 
-    images, targets, group_ids = zip(*batch)
+    if has_groups:
+        images, targets, group_ids = zip(*batch)
+    else:
+        images, targets = zip(*batch)
 
     images = torch.stack(images, dim=0)
 
     max_boxes = max(t.shape[0] for t in targets)
 
     padded_targets = torch.zeros(
-        (len(targets), max_boxes, targets[0].shape[1]),  # 6 columns: class, cx, cy, w, h, is_child
+        (len(targets), max_boxes, targets[0].shape[1]),
         dtype=torch.float32
     )
 
@@ -297,11 +316,12 @@ def yolox_collate_fn(batch):
 
     if has_groups:
         group_ids = torch.tensor(
-            group_ids,
-            dtype=torch.long
+            group_ids, dtype=torch.long
         )
 
-  return images, padded_targets, group_ids
+        return images, padded_targets, group_ids
+
+    return images, padded_targets
  
 
 def make_weighted_sampler(dataset: NuImagesDataset, child_image_boost: float, seed: int):
