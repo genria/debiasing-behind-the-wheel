@@ -624,12 +624,22 @@ def main():
     config_backend(SEED, deterministic=False)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    yolox_model = yolox.build()
-
-    train_yolox_tuned(
-        yolox_model, yolox_weights, nuimages_dir, output_dir, args.num_epochs, args.batch_size, device,
-        early_stop_patience=EARLY_STOP_PATIENCE if args.early_stop else None,
-    )
+    if args.age_debias:
+        yolox_model = yolox.build(weight_alpha=args.age_loss_ratio)
+        train_yolox_tuned(
+            yolox_model, yolox_weights, nuimages_dir, output_dir, args.num_epochs, args.batch_size, device,
+            age_debiasing=True,
+            age_loss_ratio=args.age_loss_ratio,
+            sampler_boost=args.age_sampler_boost,
+            early_stop_patience=EARLY_STOP_PATIENCE if args.early_stop else None,
+        )
+    else:
+        yolox_model = yolox.build()
+        train_yolox_tuned(
+            yolox_model, yolox_weights, nuimages_dir, output_dir, args.num_epochs, args.batch_size, device,
+            age_debiasing=False,
+            early_stop_patience=EARLY_STOP_PATIENCE if args.early_stop else None,
+        )
 
 if __name__ == "__main__":
     main()
