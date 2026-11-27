@@ -505,7 +505,8 @@ class YOLOXHead(nn.Module):
         bbox_preds = outputs[:, :, :4]  # [batch, n_anchors_all, 4]
         obj_preds = outputs[:, :, 4:5]  # [batch, n_anchors_all, 1]
         cls_preds = outputs[:, :, 5:]  # [batch, n_anchors_all, n_cls]
-        has_weights = any(labels[:, 5] != 0) if labels.shape[1] > 5 else False
+        # labels is the batched (B, N, C) tensor: column 5, when present, holds a per-box loss weight
+        has_weights = bool((labels[:, :, 5] != 0).any()) if labels.shape[2] > 5 else False
 
         # calculate targets
         nlabel = ((labels[:, :, 3] > 0) & (labels[:, :, 4] > 0)).sum(dim=1)  # number of objects
@@ -537,6 +538,8 @@ class YOLOXHead(nn.Module):
                 l1_target = outputs.new_zeros((0, 4))
                 obj_target = outputs.new_zeros((total_num_anchors, 1))
                 fg_mask = outputs.new_zeros(total_num_anchors).bool()
+                weight_fg = outputs.new_zeros(0)  # no foreground anchor in an image without boxes
+                weight_obj = outputs.new_ones(total_num_anchors)  # unweighted objectness on background anchors
             else:
                 gt_bboxes_per_image = labels[batch_idx, :num_gt, 1:5]
                 gt_classes = labels[batch_idx, :num_gt, 0]
@@ -628,7 +631,7 @@ class YOLOXHead(nn.Module):
             obj_targets.append(obj_target.to(dtype))
             fg_masks.append(fg_mask)
             fg_weights.append(weight_fg)
-            object_weights.append(weight_obj)
+            obj_weights.append(weight_obj)
             if self.use_l1:
                 l1_targets.append(l1_target)
 
@@ -637,7 +640,7 @@ class YOLOXHead(nn.Module):
         obj_targets = torch.cat(obj_targets, 0)
         fg_masks = torch.cat(fg_masks, 0)
         fg_weights = torch.cat(fg_weights, 0)
-        obj_weights = torch.cat(object_weights, 0)
+        obj_weights = torch.cat(obj_weights, 0)
         if self.use_l1:
             l1_targets = torch.cat(l1_targets, 0)
 

@@ -875,5 +875,84 @@
     },
     "exit_status": 0,
     "finished_utc": "2026-11-16T06:14:29+00:00"
+  },
+  {
+    "stage": "make convert",
+    "command": [
+      "python scripts/convert_yolox_s.py",
+      "--out",
+      "/workspace/data/converted/yolox_s.pt"
+    ],
+    "seed": null,
+    "git_commit": "f9a31c9c68658e99717e9e22395be0eb22319c59",
+    "git_clean": false,
+    "image_id": "b6eee53ffc4b67d0d3b22d89acb68aa631816db8a318670fb3db973ae11ecb17",
+    "data_manifest": {
+      "models.zip": {
+        "sha256": "65c78dc1c8032941fca773e30a23b18e8d782a64e7fca834652b57ff4e19c508",
+        "tree_sha256": "ba97e440f11a15454547a9b62be1514cc9b7b742fb008dd63b76376350637f33"
+      },
+      "faster_rcnn_x101_64x4d_fpn_mstrain_3x_coco_20210524_124528-26c63de6.pth": {
+        "sha256": "26c63de6cb3b2e19f689ce4f5edad04d42f344a6db584a14d3cb199d914737c7",
+        "tree_sha256": ""
+      }
+    },
+    "derived_files": {
+      "converted/yolox_s.pt": "50e506fcd88c4a2962a26bf07825d269847a65bf62d770c1a3fc642bd6dd0556"
+    },
+    "exit_status": 0,
+    "finished_utc": "2026-11-27T05:04:35+00:00"
+  },
+  {
+    "stage": "make parity",
+    "command": [
+      "python -m dbtw.yolox_comparison"
+    ],
+    "seed": 0,
+    "git_commit": "f9a31c9c68658e99717e9e22395be0eb22319c59",
+    "git_clean": false,
+    "image_id": "b6eee53ffc4b67d0d3b22d89acb68aa631816db8a318670fb3db973ae11ecb17",
+    "data_manifest": {
+      "labels.zip": {
+        "sha256": "55c0568e962703787663f34db137196e7795c624e376a883b26ab66c254a84ff",
+        "tree_sha256": "8abb205d517d35a021ae3bbc4379afe9810ba3f1bb02170fe1bc3e739b42618a"
+      },
+      "overall.zip": {
+        "sha256": "eda548cc5ca2ee8dc68ec6f40f58e089f7fe2ef6f4fc3400b422b16979de964d",
+        "tree_sha256": "d66ea9191c25af27ea279a693c4c3dca84e0125eb1ea1ffa6728b4e6b6876a22"
+      },
+      "authors-repo": {
+        "sha256": "",
+        "tree_sha256": "9309639cabf8465060b8dd002e55c407d13b524da2aebf46fa1ff2dbb35f1655"
+      }
+    },
+    "derived_files": {
+      "detections/yolox_s_baseline": "2fa27b99fc6b552e2106b89ae1e6c7e3218b6fed280da4bd9b7ef911e3a101bf",
+      "detections/yolox_s_finetuned": "3c1f66cf1527bdf9756959f4213bed370d5c1868d2833932a3752df1e5baf606",
+      "weights/yolox_s_baseline": "50e506fcd88c4a2962a26bf07825d269847a65bf62d770c1a3fc642bd6dd0556",
+      "weights/yolox_s_finetuned": "c31eeaa858f390e7c9484836dfb766a949a78ddfc733b6e2d9b4b5ae6cb2a25a"
+    },
+    "exit_status": 0,
+    "finished_utc": "2026-11-27T06:36:26+00:00"
+  },
+  {
+    "stage": "make yolox-report",
+    "command": [
+      "python -m dbtw.yolox_report"
+    ],
+    "seed": null,
+    "git_commit": "f9a31c9c68658e99717e9e22395be0eb22319c59",
+    "git_clean": false,
+    "image_id": "b6eee53ffc4b67d0d3b22d89acb68aa631816db8a318670fb3db973ae11ecb17",
+    "data_manifest": {},
+    "derived_files": {
+      "fairness_gaps.csv": "a8e798213bab75c4905430ac8bbc8a3e253635b1e3a4a66f30dc8297f7f9c180",
+      "group_metrics.csv": "ac966142876e8147e3c03ea19da692be643041cf3c65b032827faaf0ff3f5fa0",
+      "height_bins.csv": "069199dc968dd942a4600a1823def634d83e385041c1102b9224c25c71d071d0",
+      "reliability.csv": "4c721ef17192f608fd4c44af89c42525112a1854dca835ca511aa8e691296d60",
+      "roc.csv": "9520c8e40b1753b233e2ca93816e6b9847791a66ac052f2536c44f419215450e"
+    },
+    "exit_status": 0,
+    "finished_utc": "2026-11-27T06:41:19+00:00"
   }
 ]

@@ -134,3 +134,30 @@ dependencies inside the container:
 apt-get update
 apt-get install -y libxcb1 libgl1 libglib2.0-0t64
 ```
+
+## YOLOX Fairness Comparison
+
+`make parity` compares three models on the authors' labelled test images
+(CityPersons, EuroCity Persons day and night, BDD100K): the authors'
+released YOLOX-X detections, a YOLOX-S baseline and a fine-tuned YOLOX-S.
+It runs the two YOLOX-S checkpoints on the test images (detections go to
+`$DATA_DIR/detections/yolox_s_baseline/` and `yolox_s_finetuned/`), then
+writes group fairness tables to `results/yolox_comparison/`. From the host:
+
+```bash
+podman exec -w /workspace/dbtw dbtw make parity
+podman exec -w /workspace/dbtw dbtw make yolox-report
+```
+
+The checkpoints default to `$DATA_DIR/converted/yolox_s.pt` (baseline) and
+`results/yolox_s_agedebias_earlystop/yolox_tuned_best.pth` (fine-tuned).
+Pass other paths, or reuse earlier detections, with `ARGS`, for example
+`make parity ARGS="--finetuned-weights PATH --reuse-detections"`; see
+`uv run python -m dbtw.yolox_comparison --help`.
+
+`make yolox-report` writes `results/yolox_comparison/report/report.md` and
+its figures from those tables: per attribute (gender, age, skin tone),
+tables and figures of demographic parity, conditional statistical parity,
+equal opportunity, equalised odds, predictive parity, sufficiency, FNR,
+FPR, AUROC and ECE. The report defines each metric. The paper's parity
+layers 1-3 still run with `uv run pytest -m parity`.

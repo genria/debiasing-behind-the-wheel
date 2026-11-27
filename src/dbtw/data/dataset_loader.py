@@ -275,21 +275,23 @@ def yolox_collate_fn(batch):
     return images, padded_targets   
 
 def make_weighted_sampler(dataset: NuImagesDataset, child_image_boost: float, seed: int):
+    """Draw images with any child annotation `child_image_boost` times more often than the others.
+
+    One weight per image (per entry of `dataset.samples`), so the weights line up with the dataset's indices.
+    """
     generator = torch.Generator().manual_seed(seed)
+    child_tokens = {cat["token"] for cat in dataset.nuim.category if cat["name"] in dataset.child_classes}
 
-    for sample in dataset.samples:
-        for ann in dataset.anns_per_image[sample["token"]]:
-            if ann["category_token"] in dataset.nuim.get("category", dataset.child_classes):
-                weights.append(child_image_boost)
-            else:
-                weights.append(1.0)
-    weights = torch.tensor(weights, dtype=torch.double)
+    weights = [
+        child_image_boost
+        if any(ann["category_token"] in child_tokens for ann in dataset.anns_per_img[sample["token"]])
+        else 1.0
+        for sample in dataset.samples
+    ]
 
-    weighted_sampler = WeightedRandomSampler(
-        weights, 
-        num_samples=len(dataset), 
-        replacement=True, 
-        generator=generator
+    return WeightedRandomSampler(
+        torch.tensor(weights, dtype=torch.double),
+        num_samples=len(dataset),
+        replacement=True,
+        generator=generator,
     )
-
-    return weighted_sampler

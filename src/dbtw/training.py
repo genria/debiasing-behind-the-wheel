@@ -30,7 +30,7 @@ WEIGHT_DECAY = 5e-4
 EMA_DECAY = 0.9995
 L1_LAST_EPOCHS = 2
 MIN_LEARNING_RATE = 1e-5
-EARLY_STOP_PATIENCE = 1  # epochs without a new best validation loss tolerated before stopping (--early-stop)
+EARLY_STOP_PATIENCE = 3  # epochs without a new best validation loss tolerated before stopping (--early-stop)
 
 def config_backend(seed: int, deterministic: bool):
     random.seed(seed)
@@ -99,17 +99,22 @@ def validate(model, loader, device, use_amp):
 
 
 def with_loss_weights(targets, ratio):
-    is_child = targets[:, 5]
-    is_valid = targets[:, 3] > 0
+    """Write each box's loss weight into column 5 of the collated (B, N, 6) targets.
+
+    A child box (column 5 > 0) gets `ratio`, an adult box 1, a padding row (width 0) 0; the weights are then divided
+    by their mean over the real boxes of the batch, so they average 1.
+    """
+    is_child = targets[..., 5]
+    is_valid = (targets[..., 3] > 0).float()
     raw = torch.where(
-        is_child > 0, 
-        torch.full_like(is_child, ratio), 
+        is_child > 0,
+        torch.full_like(is_child, ratio),
         torch.ones_like(is_child)
-    ) * valid
-    mean = (raw.sum() / valid.sum().clamp(min=1.0)).clamp(min=1e-8)
+    ) * is_valid
+    mean = (raw.sum() / is_valid.sum().clamp(min=1.0)).clamp(min=1e-8)
 
     weighted = targets.clone()
-    weighted[:, 5] = raw / mean
+    weighted[..., 5] = raw / mean
 
     return weighted
 
@@ -488,7 +493,8 @@ def train_yolox_tuned(
 
     model.train()
 
-    dataset = NuImagesDataset(root=dataset_dir, split="train", person_only=not age_debiasing, age_debiasing=age_debiasing)
+    # person_only also with age debiasing: class 1 is "bicycle" in the COCO head; the child flag travels in column 5
+    dataset = NuImagesDataset(root=dataset_dir, split="train", person_only=True, age_debiasing=age_debiasing)
     sampler = make_weighted_sampler(dataset, sampler_boost, SEED) if age_debiasing else None
     workers = min(8, os.cpu_count() - 1 or 1)
     dataloader = DataLoader(
@@ -503,7 +509,7 @@ def train_yolox_tuned(
         drop_last=True,
         worker_init_fn=init_worker if workers > 0 else None
     )
-    validation_dataset = NuImagesDataset(root=dataset_dir, split="val", person_only=not age_debiasing)
+    validation_dataset = NuImagesDataset(root=dataset_dir, split="val", person_only=True)
     validation_dataloader = DataLoader(
         validation_dataset,
         batch_size=batch_size,
@@ -625,7 +631,8 @@ def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     if args.age_debias:
-        yolox_model = yolox.build(weight_alpha=args.age_loss_ratio)
+        # alpha 1: with_loss_weights already applies the ratio; alpha = ratio would apply it twice
+        yolox_model = yolox.build(weight_alpha=1.0)
         train_yolox_tuned(
             yolox_model, yolox_weights, nuimages_dir, output_dir, args.num_epochs, args.batch_size, device,
             age_debiasing=True,

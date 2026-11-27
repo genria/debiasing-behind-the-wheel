@@ -26,7 +26,7 @@ A change to detection or evaluation also needs the parity checks, which read the
 make convert
 make detect
 make evaluate
-make parity   # exits 1 on the known failures listed in the README, "Parity with the paper"
+uv run pytest -m parity   # parity layers 1-3; exits 1 on the known failures listed in the README, "Parity with the paper"
 make report
 ```
 
