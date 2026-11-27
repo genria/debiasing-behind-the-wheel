@@ -239,10 +239,12 @@ class NuImagesDataset(Dataset):
        # ) 
 
 
-    def _convert_labels(self, classes, bboxes, ):
+    def _convert_labels(self, classes, bboxes, is_child):
         w, h = bboxes[:, 2] - bboxes[:, 0], bboxes[:, 3] - bboxes[:, 1]
         keep = np.minimum(w, h) > 1
         boxes, w, h, classes = bboxes[keep], w[keep], h[keep], classes[keep]
+        if self.age_debiasing:  # is_child is empty otherwise
+            is_child = is_child[keep]
 
         order = np.argsort(-(w*h))
         labels = torch.zeros(len(order), 6)
@@ -263,7 +265,7 @@ def yolox_collate_fn(batch):
     max_boxes = max(t.shape[0] for t in targets)
 
     padded_targets = torch.zeros(
-        (len(targets), max_boxes, 5),
+        (len(targets), max_boxes, targets[0].shape[1]),  # 6 columns: class, cx, cy, w, h, is_child
         dtype=torch.float32
     )
 

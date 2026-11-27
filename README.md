@@ -104,7 +104,11 @@ time uv run python -m dbtw.training \
   --output-dir results/yolox_s_baseline_test
 ```
 
-Adjust `--num-epochs` for longer training experiments.
+Adjust `--num-epochs` for longer training experiments. For shorter test
+runs, add `--early-stop`: `--num-epochs` then becomes a maximum, and
+training stops when two epochs in a row fail to lower the validation loss
+below the best so far (one such epoch is tolerated). Leave it off for the
+final full run.
 
 Batch size 1 is currently required because the existing training
 DataLoader does not handle variable-length bounding box annotations

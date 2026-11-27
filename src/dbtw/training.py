@@ -30,6 +30,7 @@ WEIGHT_DECAY = 5e-4
 EMA_DECAY = 0.9995
 L1_LAST_EPOCHS = 2
 MIN_LEARNING_RATE = 1e-5
+EARLY_STOP_PATIENCE = 1  # epochs without a new best validation loss tolerated before stopping (--early-stop)
 
 def config_backend(seed: int, deterministic: bool):
     random.seed(seed)
@@ -72,10 +73,13 @@ def load_weights(model, weights, device):
     print(f"loaded {len(loaded)} tensors, re-initialised {len(skipped)}")
 
 
+@torch.no_grad()
 def validate(model, loader, device, use_amp):
     model.eval()
     model.training = True
     model.bbox_head.training = True
+    # Keep the L1 term out so the validation loss is comparable across epochs (early stopping compares them).
+    model.bbox_head.use_l1 = False
     total, batches = torch.zeros((), device=device), 0
 
 
@@ -457,7 +461,13 @@ def train_yolox_tuned(
         age_debiasing=False,
         age_loss_ratio=1.0,
         sampler_boost=1.0,
+        early_stop_patience=None,
     ):
+    """Fine-tune YOLOX for at most `epochs` epochs.
+
+    With `early_stop_patience` set, training stops once that many consecutive epochs fail to lower the
+    validation loss strictly below the best so far. None trains for the full `epochs`.
+    """
     device_type = device.type
     use_amp = device_type == "cuda"
     output_dir = Path(output_dir)
@@ -493,7 +503,7 @@ def train_yolox_tuned(
         drop_last=True,
         worker_init_fn=init_worker if workers > 0 else None
     )
-    validation_dataset = NuImagesDataset(root=dataset_dir, split="val", preproc=True)
+    validation_dataset = NuImagesDataset(root=dataset_dir, split="val", person_only=not age_debiasing)
     validation_dataloader = DataLoader(
         validation_dataset,
         batch_size=batch_size,
@@ -569,17 +579,19 @@ def train_yolox_tuned(
         save_path = Path(output_dir) / f"yolox_tuned_epoch{epoch + 1}.pth"
         torch.save(ema.module.state_dict(), save_path)
 
-        if validation_dataloader is not None and (epoch + 1) % 5 == 0:
-            val_loss = validate(ema.module, validation_dataloader, device, use_amp)
-            improved = val_loss < best_val
-
-            if improved:
-                best_val = val_loss
-                best_epoch = epoch + 1
-                best_path = Path(output_dir) / f"yolox_tuned_best.pth"
-                torch.save(ema.module.state_dict(), Path(output_dir) / "yolox_tuned_best.pth")
-            print(f"epoch {epoch + 1}: val loss {val_loss:.4f}" + (" (new best, saved)" if improved else
-              f" (best {best_val:.4f} @ epoch {best_epoch})"))
+        val_loss = validate(ema.module, validation_dataloader, device, use_amp)
+        if val_loss < best_val:
+            best_val, best_epoch = val_loss, epoch + 1
+            torch.save(ema.module.state_dict(), output_dir / "yolox_tuned_best.pth")
+            print(f"epoch {epoch + 1}: val loss {val_loss:.4f} (new best, saved)")
+        else:
+            print(f"epoch {epoch + 1}: val loss {val_loss:.4f} (best {best_val:.4f} @ epoch {best_epoch})")
+            if early_stop_patience is not None and epoch + 1 - best_epoch > early_stop_patience:
+                print(
+                    f"stopping early: no improvement for {epoch + 1 - best_epoch} epochs "
+                    f"(patience {early_stop_patience})"
+                )
+                break
 
 def main():
     parser = argparse.ArgumentParser(description="Run YOLOX training")
@@ -587,7 +599,15 @@ def main():
     parser.add_argument("--nuimages-root", type=str, default=None, help="Path to nuimages folder (has samples folder & v1.0-{split} folder)")
     parser.add_argument("--weights-dir", type=str, default=None, help="Path to weights folder")
     parser.add_argument("--night-debias", action="store_true", help="fine-tune to debias night")
-    parser.add_argument("--num-epochs", type=int, default=75, help="number of epochs to fine-tune")
+    parser.add_argument("--num-epochs", type=int, default=75, help="maximum number of epochs to fine-tune")
+    parser.add_argument(
+        "--early-stop",
+        action="store_true",
+        help=(
+            f"stop early, tolerating {EARLY_STOP_PATIENCE} epoch(s) in a row without a strictly lower "
+            "validation loss; off by default"
+        ),
+    )
     parser.add_argument("--batch-size", type=int, default=32, help="size of training batches")
     parser.add_argument("--output-dir", type=str, default=None, help="path to outputted weights directory ")
     
@@ -606,7 +626,10 @@ def main():
 
     yolox_model = yolox.build()
 
-    train_yolox_tuned(yolox_model, yolox_weights, nuimages_dir, output_dir, args.num_epochs, args.batch_size, device)
+    train_yolox_tuned(
+        yolox_model, yolox_weights, nuimages_dir, output_dir, args.num_epochs, args.batch_size, device,
+        early_stop_patience=EARLY_STOP_PATIENCE if args.early_stop else None,
+    )
 
 if __name__ == "__main__":
     main()
