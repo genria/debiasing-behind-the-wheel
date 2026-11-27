@@ -128,6 +128,41 @@ def get_optimizer(model, batch_size):
     return optimizer
 
 
+def tuned_optimizer(model, lr, weight_decay = 5e-4):
+    decay, no_decay = [], []
+    for p in model.parameters():
+        if p.requires_grad:
+            (no_decay if p.ndim <= 1 else decay).append(p)
+    
+    optim = torch.optim.SGD(
+        [{"params": decay, "weight_decay": weight_decay}, {"params": no_decay, "weight_decay": 0.0}],
+        lr=lr, momentum=0.9, nesterov=True
+    )
+
+    return optim
+
+
+class ModelEMA:
+    """ Exponential moving average of all floating-point tensors, updated with fused foreach kernels."""
+    def __init__(self, model, decay=0.9995, tau = 2000.0):
+        self.module = copy.deepcopy(model).eval()
+        for p in self.module.parameters():
+            p.requires_grad_(False)
+        self.decay = decay
+        self.tau = tau
+        self.updates = 0
+
+        self._ema = [v for v in self.module.state_dict().values() if v.dtype.is_floating_point]
+        self._src = [v for v in model.state_dict().values() if v.dtype.is_floating_point]
+
+    @torch.no_grad()
+    def update(self):
+        self.updates += 1
+        d = self.decay * (1 - math.exp(-self.updates / self.tau))
+        torch._foreach_mul_(self._ema, d)
+        torch._foreach_add_(self._ema, self._src, alpha=1 - d)
+
+
 def lr_at(it: int, base_lr, iters_per_epoch) -> float:
     warmup_iters = WARMUP_EPOCHS * iters_per_epoch
     no_aug_iters = L1_LAST_EPOCHS * iters_per_epoch
@@ -563,7 +598,7 @@ def main():
 
     nuimages_dir: Path = Path(args.nuimages_root)
     weights_dir: Path = Path(args.weights_dir) if args.weights_dir else None
-    yolox_weights: Path = weights_dir / f"yolox.pt" if weights_dir else None
+    yolox_weights: Path = weights_dir / f"yolox_s.pt" if weights_dir else None
     output_dir: Path = Path(args.output_dir) if args.output_dir else None
 
     config_backend(SEED, deterministic=False)

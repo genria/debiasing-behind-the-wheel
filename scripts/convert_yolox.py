@@ -17,7 +17,7 @@ from pathlib import Path
 import torch
 from checkpoint_io import main, torch_state_dict
 
-CHECKPOINT = Path("models/Pedestrian Detection Models/YOLOX/yolox_x_8x8_300e_coco_20211126_140254-1ef88d67.pth")
+CHECKPOINT = Path("models/Pedestrian Detection Models/YOLOX/" "yolox_s_8x8_300e_coco_20211121_095711-4592a793.pth")
 
 
 def convert(checkpoint: Path) -> dict[str, torch.Tensor]:
@@ -26,4 +26,4 @@ def convert(checkpoint: Path) -> dict[str, torch.Tensor]:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:], "yolox", CHECKPOINT, convert))
+    sys.exit(main(sys.argv[1:], "yolox_s", CHECKPOINT, convert))
