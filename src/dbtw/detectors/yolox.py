@@ -262,6 +262,7 @@ class YOLOXHead(nn.Module):
         self.use_l1 = False
         self.decode_in_inference = True
         self.weight_alpha = weight_alpha
+        self.weight_objectness = False
 
         self.multi_level_cls_convs = nn.ModuleList(
             nn.Sequential(
@@ -526,6 +527,7 @@ class YOLOXHead(nn.Module):
         per_image_fg_count = []
         fg_weights = []
         obj_weights = []
+        per_image_fg_count = []
 
         num_fg = 0.0
         num_gts = 0.0
@@ -617,7 +619,8 @@ class YOLOXHead(nn.Module):
                 gt_weights = 1.0 + self.weight_alpha * (gt_weights - 1.0)
                 weight_fg = gt_weights[matched_gt_inds]
                 weight_obj = outputs.new_ones(total_num_anchors)
-                weight_obj[fg_mask] = weight_fg
+                if self.weight_objectness:
+                    weight_obj[fg_mask] = weight_fg
 
                 if self.use_l1:
                     l1_target = self.get_l1_target(
@@ -637,6 +640,7 @@ class YOLOXHead(nn.Module):
 
             fg_weights.append(weight_fg)
             obj_weights.append(weight_obj)
+            per_image_fg_count.append(num_fg_img)
             if self.use_l1:
                 l1_targets.append(l1_target)
 
@@ -696,8 +700,6 @@ class YOLOXHead(nn.Module):
             dtype=torch.long
         )
 
-
-        
         cls_targets = torch.cat(cls_targets, 0)
         reg_targets = torch.cat(reg_targets, 0)
         obj_targets = torch.cat(obj_targets, 0)
@@ -707,22 +709,23 @@ class YOLOXHead(nn.Module):
         if self.use_l1:
             l1_targets = torch.cat(l1_targets, 0) 
 
-        num_fg = max(num_fg, 1) 
+        num_fg = max(num_fg, 1)
+        norm = fg_weights.sum().clamp(min=1.0) if self.weight_alpha > 0 else num_fg
         loss_iou = (
             self.iou_loss(bbox_preds.view(-1, 4)[fg_masks], reg_targets).view(-1) * fg_weights
-        ).sum() / num_fg
+        ).sum() / norm
         loss_obj = (
             self.bcewithlog_loss(obj_preds.view(-1, 1), obj_targets).view(-1) * obj_weights
-        ).sum() / num_fg
+        ).sum() / norm
         loss_cls = (
             self.bcewithlog_loss(
                 cls_preds.view(-1, self.num_classes)[fg_masks], cls_targets
             ).sum(1) * fg_weights
-        ).sum() / num_fg
+        ).sum() / norm
         if self.use_l1:
             loss_l1 = (
                 self.l1_loss(origin_preds.view(-1, 4)[fg_masks], l1_targets).sum(1) * fg_weights
-            ).sum() / num_fg
+            ).sum() / norm
         else:
             loss_l1 = 0.0
 
