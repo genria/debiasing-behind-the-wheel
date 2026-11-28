@@ -527,7 +527,7 @@ class YOLOXHead(nn.Module):
         per_image_fg_count = []
         fg_weights = []
         obj_weights = []
-        per_image_fg_count = []
+        
 
         num_fg = 0.0
         num_gts = 0.0
@@ -640,7 +640,7 @@ class YOLOXHead(nn.Module):
 
             fg_weights.append(weight_fg)
             obj_weights.append(weight_obj)
-            per_image_fg_count.append(num_fg_img)
+            
             if self.use_l1:
                 l1_targets.append(l1_target)
 
@@ -815,7 +815,7 @@ def detect(model: YOLOX, prepared: Prepared) -> tuple[torch.Tensor, torch.Tensor
         centres = values[:, :2] * stride + priors
         sizes = values[:, 2:].exp() * stride
         all_boxes.append(torch.cat([centres - sizes / 2, centres + sizes / 2], dim=-1))
-        all_cls.append(cls[0].permute(1, 2, 0).reshape(-1, NUM_CLASSES))
+        all_cls.append(cls[0].permute(1, 2, 0).reshape(-1, cls.shape[1]))
         all_obj.append(obj[0].permute(1, 2, 0).reshape(-1))
     class_scores = torch.cat(all_cls).sigmoid()
     objectness = torch.cat(all_obj).sigmoid()

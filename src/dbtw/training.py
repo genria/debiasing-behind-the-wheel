@@ -323,7 +323,7 @@ def train_yolox_complex(
 
 
 # ===========================================Step size must be adjusted ====
-def train_yolox_simple(model, weights, dataset_dir, output_dir, epochs, batch_size, device, age_debiasing_ratio=1.0,  night_debias=False,  dro_step_size=0.01):
+def train_yolox_simple(model, weights, dataset_dir, output_dir, epochs, batch_size, device, age_debiasing_ratio=1.0,  night_debias=False,  dro_step_size=0.0001):
     load_weights(model, weights, device)
     model.to(device)
     
@@ -553,7 +553,7 @@ def train_yolox_tuned(
         sampler_boost=1.0,
         early_stop_patience=None,
         night_debias=False,
-        dro_step_size=0.01,
+        dro_step_size=0.0001,
         undersample_day_num=-1,
         use_night_sampler=False,
         night_day_labels=None
@@ -603,7 +603,9 @@ def train_yolox_tuned(
         undersample_day_num=undersample_day_num
     )
 
-    workers = min(8, max(0, (os.cpu_count() or 1) - 1))
+    workers = 0 if os.name == "nt" else min(
+        8, max(0, (os.cpu_count() or 1) - 1)
+    )
 
     loader_kwargs = dict(
         num_workers=workers,
@@ -933,7 +935,7 @@ def main():
 
     nuimages_dir: Path = Path(args.nuimages_root)
     weights_dir: Path = Path(args.weights_dir) if args.weights_dir else None
-    yolox_weights: Path = weights_dir / f"yolox_s.pt" if weights_dir else None
+    yolox_weights: Path = weights_dir / "yolox_s_person.pt" if weights_dir else None
     output_dir: Path = Path(args.output_dir) if args.output_dir else None
 
     config_backend(SEED, deterministic=False)
