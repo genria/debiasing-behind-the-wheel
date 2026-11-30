@@ -229,6 +229,7 @@ def train_yolox_tuned(
         preproc=True,
         person_only=True,
         age_debiasing=False,
+        weight_loss=False,
         age_loss_ratio=1.0,
         sampler_boost=1.0,
         undersample_adults_num=-1,
@@ -342,6 +343,8 @@ def train_yolox_tuned(
     for epoch in range(epochs):
         if night_sampler is not None:
             night_sampler.set_epoch(epoch)
+        if age_debiasing and weight_obj:
+            model.bbox_head.weight_objectness = True
         model.train()
         model.bbox_head.use_l1 = (
             epoch >= epochs - L1_LAST_EPOCHS
@@ -511,6 +514,7 @@ def main():
     parser.add_argument("--output-dir", type=str, default=None, help="path to outputted weights directory ")
     
     parser.add_argument("--age-debias", action="store_true", help="fine-tune to debias age")
+    parser.add_argument("--age-weight-obj", action="store_true", help="Whether to weight the object loss")
     parser.add_argument("--age-loss-ratio", type=float, default=1.0, help="a child's box counts this many times an adult's")
     parser.add_argument("--age-sampler-boost", type=float, default=1.0, help="draw images with children this many times more often")
     parser.add_argument("--undersample-adults-num", type=int, default=-1, help="Maximum number of adult only training images")
@@ -549,6 +553,7 @@ def main():
         batch_size=args.batch_size,
         device=device,
         age_debiasing=args.age_debias,
+        weight_obj=args.weight_obj,
         age_loss_ratio=args.age_loss_ratio,
         sampler_boost=args.age_sampler_boost,
         undersample_adults_num=args.undersample_adults_num,
