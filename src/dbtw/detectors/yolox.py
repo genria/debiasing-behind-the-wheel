@@ -345,7 +345,7 @@ class YOLOXHead(nn.Module):
         b, _, h, w = output.shape
         yv, xv = torch.meshgrid(torch.arange(h, device=output.device), torch.arange(w, device=output.device), indexing="ij")
         grid = torch.stack((xv, yv), 2).view(1, h * w, 2).to(output.dtype)
-        output = output.permute(0, 2, 3, 1).reshape(b, h * w, 5 + NUM_CLASSES)  # n_anchors == 1
+        output = output.permute(0, 2, 3, 1).reshape(b, h * w, 5 + self.num_classes)  # n_anchors == 1
         xy = (output[..., :2] + grid) * stride
         wh = torch.exp(output[..., 2:4]) * stride
         return torch.cat([xy, wh, output[..., 4:]], -1), grid
@@ -523,17 +523,18 @@ class YOLOXHead(nn.Module):
         reg_targets = []
         l1_targets = []
         obj_targets = []
-        fg_masks = []
+        fg_masks = [] 
+        per_image_fg_count = []
         fg_weights = []
         obj_weights = []
-        per_image_fg_count = []
+        
 
         num_fg = 0.0
         num_gts = 0.0
 
         for batch_idx in range(outputs.shape[0]):
             num_fg_img = 0
-            num_gt = int(nlabel[batch_idx])
+            num_gt = int(nlabel[batch_idx]) #ground-truth assignment separately for each image
             num_gts += num_gt
             if num_gt == 0:
                 cls_target = outputs.new_zeros((0, self.num_classes))
@@ -601,7 +602,7 @@ class YOLOXHead(nn.Module):
 
                 if torch.cuda.is_available():
                     torch.cuda.empty_cache()
-                num_fg += num_fg_img
+                num_fg += num_fg_img     #number of matched foreground predictions (anchors) for this image, summed over the batch
 
                 cls_target = F.one_hot(
                     gt_matched_classes.to(torch.int64), self.num_classes
@@ -634,52 +635,70 @@ class YOLOXHead(nn.Module):
             reg_targets.append(reg_target)
             obj_targets.append(obj_target.to(dtype))
             fg_masks.append(fg_mask)
+            per_image_fg_count.append(num_fg_img)
+            
+
             fg_weights.append(weight_fg)
             obj_weights.append(weight_obj)
-            per_image_fg_count.append(num_fg_img)
+            
             if self.use_l1:
                 l1_targets.append(l1_target)
 
-        # individual image loss contribution
+        # Individual image loss contributions
         per_image_loss_sum = []
-        
-        for i in range(outputs.shape[0]):   #batch size       
+
+        for i in range(outputs.shape[0]):
             image_fg_mask = fg_masks[i]
 
-            # sum of localization losses
-            image_loss_iou = self.iou_loss(
-
-                bbox_preds[i][image_fg_mask], reg_targets[i]
-            ).sum()
-            # sum of objectness losses
-            image_loss_obj = self.bcewithlog_loss(
-                obj_preds[i], obj_targets[i]
-            ).sum()
-            
-            image_loss_cls = self.bcewithlog_loss(
-                cls_preds[i][image_fg_mask], cls_targets[i]
+            image_loss_iou = (
+                self.iou_loss(
+                    bbox_preds[i][image_fg_mask],
+                    reg_targets[i]
+                ).view(-1) * fg_weights[i]
             ).sum()
 
-            # keep or delete --> decide later
+            image_loss_obj = (
+                self.bcewithlog_loss(
+                    obj_preds[i],
+                    obj_targets[i]
+                ).view(-1) * obj_weights[i]
+            ).sum()
+
+            image_loss_cls = (
+                self.bcewithlog_loss(
+                    cls_preds[i][image_fg_mask],
+                    cls_targets[i]
+                ).sum(1) * fg_weights[i]
+            ).sum()
+
             if self.use_l1:
-                image_loss_l1 = self.l1_loss(
-                    origin_preds[i][image_fg_mask], l1_targets[i]
+                image_loss_l1 = (
+                    self.l1_loss(
+                        origin_preds[i][image_fg_mask],
+                        l1_targets[i]
+                    ).sum(1) * fg_weights[i]
                 ).sum()
-
             else:
                 image_loss_l1 = 0.0
 
-
             image_loss = (
-
-                5.0 * image_loss_iou + image_loss_obj + image_loss_cls + image_loss_l1
+                5.0 * image_loss_iou
+                + image_loss_obj
+                + image_loss_cls
+                + image_loss_l1
             )
 
             per_image_loss_sum.append(image_loss)
 
-        per_image_loss_sum = torch.stack(per_image_loss_sum)
+        per_image_loss_sum = torch.stack(
+            per_image_loss_sum
+        )
 
-        per_image_fg_count = torch.tensor(per_image_fg_count, device=outputs.device, dtype=torch.long)
+        per_image_fg_count = torch.tensor(
+            per_image_fg_count,
+            device=outputs.device,
+            dtype=torch.long
+        )
 
         cls_targets = torch.cat(cls_targets, 0)
         reg_targets = torch.cat(reg_targets, 0)
@@ -688,7 +707,7 @@ class YOLOXHead(nn.Module):
         fg_weights = torch.cat(fg_weights, 0)
         obj_weights = torch.cat(obj_weights, 0)
         if self.use_l1:
-            l1_targets = torch.cat(l1_targets, 0)
+            l1_targets = torch.cat(l1_targets, 0) 
 
         num_fg = max(num_fg, 1)
         norm = fg_weights.sum().clamp(min=1.0) if self.weight_alpha > 0 else num_fg
@@ -712,7 +731,7 @@ class YOLOXHead(nn.Module):
 
         reg_weight = 5.0
         loss = reg_weight * loss_iou + loss_obj + loss_cls + loss_l1
-
+          
         return (
             loss,
             reg_weight * loss_iou,
@@ -721,7 +740,7 @@ class YOLOXHead(nn.Module):
             loss_l1,
             num_fg / max(num_gts, 1),
             per_image_loss_sum,
-            per_image_fg_count
+            per_image_fg_count,
         )
 
 
@@ -796,7 +815,7 @@ def detect(model: YOLOX, prepared: Prepared) -> tuple[torch.Tensor, torch.Tensor
         centres = values[:, :2] * stride + priors
         sizes = values[:, 2:].exp() * stride
         all_boxes.append(torch.cat([centres - sizes / 2, centres + sizes / 2], dim=-1))
-        all_cls.append(cls[0].permute(1, 2, 0).reshape(-1, NUM_CLASSES))
+        all_cls.append(cls[0].permute(1, 2, 0).reshape(-1, cls.shape[1]))
         all_obj.append(obj[0].permute(1, 2, 0).reshape(-1))
     class_scores = torch.cat(all_cls).sigmoid()
     objectness = torch.cat(all_obj).sigmoid()

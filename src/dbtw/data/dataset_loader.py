@@ -10,10 +10,11 @@ a folder directly containing `train` and `test`. Each label line is YOLO format,
 `class x_center y_center width height`. There is a single class, 0 = child.
 """
 
-
+# new
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+import random
 
 import cv2
 import csv
@@ -24,8 +25,10 @@ from nuimages import NuImages
 
 class NuImagesDataset(Dataset):
     def __init__(
-        self, root: str | Path, 
-        split: str, 
+        self,
+        root: str | Path,
+        split: str,
+        return_group: bool = False,
         person_only: bool = False,
         age_debiasing: bool = False,
         night_debiasing: bool = False,
@@ -37,14 +40,32 @@ class NuImagesDataset(Dataset):
         self.age_debiasing = age_debiasing
         self.undersample_adults_num = undersample_adults_num
         self.undersample_day_num = undersample_day_num
-        self.night_debiasing = night_debiasing
         self.night_day_labels = {}
-        if night_day_labels is not None:
-            with open(night_day_labels, newline="", encoding="utf-8-sig") as f:
+
+        if night_day_labels is None:
+            night_day_labels = (
+                self.root / f"{split}_label_inspection.csv"
+            )
+
+        if Path(night_day_labels).exists():
+            with open(
+                night_day_labels,
+                newline="",
+                encoding="utf-8-sig"
+            ) as f:
                 self.night_day_labels = {
                     row["filename"].replace("\\", "/"): row["label"]
                     for row in csv.DictReader(f)
                 }
+
+        if (
+            return_group
+            or night_debiasing
+            or undersample_day_num > 0
+        ) and not self.night_day_labels:
+            raise ValueError(
+                f"Day/night labels missing: {night_day_labels}"
+            )
         
         self.nuim = NuImages(
             dataroot=str(root),
@@ -53,6 +74,11 @@ class NuImagesDataset(Dataset):
         )
 
         self.person_only = person_only
+        self.return_group = return_group
+
+        self.group_to_id = {"day": 0, "night": 1}
+
+
         self.adult_classes = [
             "human.pedestrian.adult",
             "human.pedestrian.construction_worker",
@@ -101,6 +127,7 @@ class NuImagesDataset(Dataset):
             self.samples.append(sample)
 
         self.undersample_adults()
+        self.undersample_day()
 
 
     def __len__(self):
@@ -143,10 +170,10 @@ class NuImagesDataset(Dataset):
         if self.person_only and targets.numel() > 0:
             targets[:, 0] = 0
 
+            
         if self.return_group:
             filename = sample["filename"].replace("\\", "/")
-
-            label = self.day_night_labels.get(filename)
+            label = self.night_day_labels.get(filename)
 
             if label not in self.group_to_id:
                 raise ValueError(
@@ -157,21 +184,29 @@ class NuImagesDataset(Dataset):
 
             return image, targets, group_id
 
-        return image, targets, None
-
+        return image, targets
+      
 
     def preproc_image(self, image_path: str):
         input_size = 640
         image = cv2.imread(str(image_path))
 
+        if image is None:
+            raise FileNotFoundError(
+                f"Cannot load image: {image_path}"
+            )
+
         h, w = image.shape[:2]
 
         scale = min(input_size / h, input_size / w)
 
-        new_w = int(w * scale)
         new_h = int(h * scale)
+        new_w = int(w * scale)
 
-        resized = cv2.resize(image, (new_w, new_h), interpolation=cv2.INTER_LINEAR
+        resized = cv2.resize(
+            image,
+            (new_w, new_h),
+            interpolation=cv2.INTER_LINEAR
         )
 
         padded = np.full(
@@ -181,11 +216,9 @@ class NuImagesDataset(Dataset):
         )
 
         padded[:new_h, :new_w] = resized
-        image = padded
 
-        # Convert image to PyTorch tensor
         image = torch.from_numpy(
-            image.transpose(2, 0, 1).copy()
+            padded.transpose(2, 0, 1).copy()
         ).float()
 
         return image, scale
@@ -218,7 +251,31 @@ class NuImagesDataset(Dataset):
         self.samples = child_samples + adult_only_samples
         random.shuffle(self.samples)
             
+    def undersample_day(self):
+        if self.undersample_day_num <= 0:
+            return
 
+        is_night = night_mask(self)
+
+        night_samples = [
+            sample for sample, night in zip(self.samples, is_night)
+            if night
+        ]
+
+        day_samples = [
+            sample for sample, night in zip(self.samples, is_night)
+            if not night
+        ]
+
+        if len(day_samples) > self.undersample_day_num:
+            day_samples = np.random.choice(
+                day_samples,
+                size=self.undersample_day_num,
+                replace=False
+            ).tolist()
+
+        self.samples = night_samples + day_samples
+        random.shuffle(self.samples)
 
     
     #def get_day_night_sampler(self):
@@ -263,20 +320,27 @@ class NuImagesDataset(Dataset):
         labels[:, 2] = torch.from_numpy((boxes[order, 1] + boxes[order, 3]) / 2)
         labels[:, 3] = torch.from_numpy(w[order])
         labels[:, 4] = torch.from_numpy(h[order])
-        labels[:, 5] = torch.from_numpy(is_child[order]) if self.age_debiasing else torch.zeros(len(order))
+        if self.age_debiasing:
+            labels[:, 5] = torch.from_numpy(is_child[order])
+        else:
+            labels[:, 5] = 1.0
 
         return labels
 
 def yolox_collate_fn(batch):
     has_groups = len(batch[0]) == 3
-    images, targets, group_ids = zip(*batch)
+
+    if has_groups:
+        images, targets, group_ids = zip(*batch)
+    else:
+        images, targets = zip(*batch)
 
     images = torch.stack(images, dim=0)
 
     max_boxes = max(t.shape[0] for t in targets)
 
     padded_targets = torch.zeros(
-        (len(targets), max_boxes, targets[0].shape[1]),  # 6 columns: class, cx, cy, w, h, is_child
+        (len(targets), max_boxes, targets[0].shape[1]),
         dtype=torch.float32
     )
 
@@ -284,9 +348,14 @@ def yolox_collate_fn(batch):
         padded_targets[i, :target.shape[0]] = target
 
     if has_groups:
-        group_ids = torch.tensor(group_ids, dtype=torch.long)
+        group_ids = torch.tensor(
+            group_ids, dtype=torch.long
+        )
 
-    return images, padded_targets, group_ids
+        return images, padded_targets, group_ids
+
+    return images, padded_targets
+ 
 
 def make_weighted_sampler(dataset: NuImagesDataset, child_image_boost: float, seed: int):
     """Draw images with any child annotation `child_image_boost` times more often than the others.
@@ -312,28 +381,64 @@ def make_weighted_sampler(dataset: NuImagesDataset, child_image_boost: float, se
 
 
 def night_mask(dataset: NuImagesDataset):
-    """Return a boolean mask of which images in the dataset are night images."""
-    labels = [dataset.night_day_labels.get(sample["filename"].replace("\\", "/")) for sample in dataset.samples]
-    missing = sum(1 is None for l in labels)
+    labels = [
+        dataset.night_day_labels.get(
+            sample["filename"].replace("\\", "/")
+        )
+        for sample in dataset.samples
+    ]
+
+    missing = sum(
+        label not in ("day", "night")
+        for label in labels
+    )
+
     if missing:
-        raise ValueError(f"{missing} images are missing day/night labels. Provide a CSV with --night-day-labels.")
-    return np.array([l == "night" for l in labels], dtype=bool)
+        raise ValueError(
+            f"{missing} images have missing or invalid day/night labels."
+        )
 
-class NightSamper(Sampler):
-    """Sampler that draws night images `night_image_boost` times more often than day images."""
+    return np.array(
+        [label == "night" for label in labels],
+        dtype=bool
+    )
 
-    def __init__(self, is_night, batch_size=8, night_per_batch=1, num_batches=None, weights=None, seed=0):
+class NightSampler(Sampler):
+    """
+    Create batches containing both daytime and nighttime images
+    without oversampling or undersampling.
+    """
+
+    def __init__(self, is_night, batch_size=8, seed=0):
         is_night = np.asarray(is_night, dtype=bool)
-        self.night, self.day = np.flatnonzero(is_night), np.flatnonzero(~is_night)
-        assert len(self.night) > 0 and len(self.day) > 0, "Both day and night images are required."
-        assert 1 <= night_per_batch <= batch_size "cannot have 0 night images in batch or more night images than batch size"
 
-        self.weight = None if weights is None else np.asarray(weights, dtype=float)
+        self.night = np.flatnonzero(is_night)
+        self.day = np.flatnonzero(~is_night)
+
         self.batch_size = batch_size
-        self.night_per_batch = night_per_batch
         self.seed = seed
         self.epoch = 0
-        self.num_batchs = num_batches or in(np.ceil(len(self.night) / night_per_batch))
+
+        if batch_size < 2:
+            raise ValueError("Batch size must be at least 2.")
+
+        self.num_samples = len(is_night)
+
+        self.num_batches = int(
+            np.ceil(self.num_samples / batch_size)
+        )
+
+        if min(len(self.night), len(self.day)) < self.num_batches:
+            raise ValueError(
+                "Not enough images from both groups "
+                "to guarantee mixed batches."
+            )
+
+        if self.num_samples % batch_size == 1:
+            raise ValueError(
+                "The final batch would contain only one image. "
+                "Choose a different batch size."
+            )
 
     def set_epoch(self, epoch):
         self.epoch = epoch
@@ -341,22 +446,65 @@ class NightSamper(Sampler):
     def __len__(self):
         return self.num_batches
 
-    def _stream(self, pool, rng):
-        if self.weights is None:
-            while True:
-                yield from rng.permutation(pool)
-        else:
-            p = self.weights[pool] / self.weights[pool].sum()
-            while True:
-                yield from rng.choice(poo, size=len(pool), replace=True, p=p)
-
     def __iter__(self):
         rng = np.random.default_rng(self.seed + self.epoch)
-        night = self._stream(self.night, rng)
-        day = self._stream(self.day, rng)
 
-        for _ in range(self.num_batches):
-            batch = [next(night) for _ in range(self.night_per_batch)]
-            batch += [next(day) for _ in range(self.batch_size - self.night_per_batch)]
+        night = rng.permutation(self.night)
+        day = rng.permutation(self.day)
+
+        batch_sizes = np.full(
+            self.num_batches,
+            self.batch_size,
+            dtype=int
+        )
+
+        remainder = self.num_samples % self.batch_size
+
+        if remainder:
+            batch_sizes[-1] = remainder
+
+        # Initially assign one nighttime image to every batch
+        night_counts = np.ones(
+            self.num_batches,
+            dtype=int
+        )
+
+        remaining_night = len(night) - self.num_batches
+
+        # Distribute remaining nighttime images across batches
+        while remaining_night > 0:
+            available = np.flatnonzero(
+                night_counts < batch_sizes - 1
+            )
+
+            rng.shuffle(available)
+
+            for batch_idx in available:
+                if remaining_night == 0:
+                    break
+
+                night_counts[batch_idx] += 1
+                remaining_night -= 1
+
+        batches = []
+        night_idx = 0
+        day_idx = 0
+
+        for size, n_night in zip(batch_sizes, night_counts):
+            n_day = size - n_night
+
+            batch = np.concatenate([
+                night[night_idx:night_idx + n_night],
+                day[day_idx:day_idx + n_day]
+            ])
+
+            night_idx += n_night
+            day_idx += n_day
+
             rng.shuffle(batch)
-            yield [int(i) for i in batch]
+
+            batches.append(batch.tolist())
+
+        rng.shuffle(batches)
+
+        yield from batches
