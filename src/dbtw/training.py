@@ -689,7 +689,7 @@ def main():
             sampler_boost=args.age_sampler_boost,
             early_stop_patience=EARLY_STOP_PATIENCE if args.early_stop else None,
         )
-    elif: args.night_debias:
+    elif args.night_debias:
         yolox_model = yolox.build(num_classes=1)
         train_yolox_tuned(
             yolox_model, yolox_weights, nuimages_dir, output_dir, args.num_epochs, args.batch_size, device,
