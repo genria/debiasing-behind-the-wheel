@@ -14,8 +14,6 @@ import numpy as np
 from torch.utils.data import DataLoader
 from torch.optim.lr_scheduler import CosineAnnealingLR, LinearLR, SequentialLR
 from torch.optim.swa_utils import AveragedModel, get_ema_multi_avg_fn
-from src.dbtw.data.dataset_loader import NuImagesDataset, yolox_collate_fn
-from src.dbtw.data.group_dro import GroupDRO
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
@@ -164,7 +162,7 @@ class ModelEMA:
         torch._foreach_add_(self._ema, self._src, alpha=1 - d)
 
 
-def set_up_dataloader(dataset, use_night_sampler):
+def set_up_dataloader(dataset, use_night_sampler, batch_size, device_type, sampler_boost):
     workers = 0 if os.name == "nt" else min(
         8, max(0, (os.cpu_count() or 1) - 1)
     )
@@ -181,6 +179,7 @@ def set_up_dataloader(dataset, use_night_sampler):
         loader_kwargs["prefetch_factor"] = 4
 
     dataloader = None
+    night_sampler = None
 
     if use_night_sampler:
         is_night = night_mask(dataset)
@@ -215,7 +214,7 @@ def set_up_dataloader(dataset, use_night_sampler):
             **loader_kwargs
         )
 
-    return dataloader
+    return dataloader, night_sampler, workers
 
 
 def train_yolox_tuned(
@@ -229,7 +228,7 @@ def train_yolox_tuned(
         preproc=True,
         person_only=True,
         age_debiasing=False,
-        weight_loss=False,
+        weight_obj=False,
         age_loss_ratio=1.0,
         sampler_boost=1.0,
         undersample_adults_num=-1,
@@ -286,12 +285,14 @@ def train_yolox_tuned(
         undersample_adults_num=undersample_adults_num
     )
 
-    dataloader = set_up_dataloader(dataset, use_night_sampler)
+    dataloader, night_sampler, workers = set_up_dataloader(
+        dataset, use_night_sampler, batch_size, device_type, sampler_boost
+    )
     
     print(f"Total training images: {len(dataset)}")
     print(f"Batches per epoch: {len(dataloader)}")
 
-    validation_dataset = NuImagesDataset(root=dataset_dir, split="val", person_only=True, return_group=False)
+    validation_dataset = NuImagesDataset(root=dataset_dir, split="val", person_only=True)
     validation_dataloader = DataLoader(
         validation_dataset,
         batch_size=batch_size,
@@ -546,6 +547,7 @@ def main():
         yolox_model = yolox.build(num_classes=1)
 
     train_yolox_tuned(
+        model=yolox_model,
         weights=yolox_weights,
         dataset_dir=nuimages_dir,
         output_dir=output_dir,
@@ -553,7 +555,7 @@ def main():
         batch_size=args.batch_size,
         device=device,
         age_debiasing=args.age_debias,
-        weight_obj=args.weight_obj,
+        weight_obj=args.age_weight_obj,
         age_loss_ratio=args.age_loss_ratio,
         sampler_boost=args.age_sampler_boost,
         undersample_adults_num=args.undersample_adults_num,
