@@ -681,6 +681,7 @@ def train_yolox_tuned(
     warmup_steps = len(dataloader) * (WARMUP_EPOCHS if epochs > 1 else 0)
 
     lr = (0.001 / 64) * batch_size
+    #lr = 0.000125
     optimizer = tuned_optimizer(model, lr=lr, weight_decay=WEIGHT_DECAY)
     scaler = torch.amp.GradScaler(device_type, enabled=use_amp)
     ema = ModelEMA(model, decay=0.9995, tau=2000.0)
@@ -966,7 +967,7 @@ def main():
             night_debias=True,
             dro_step_size=args.dro_step_size,
             undersample_day_num=args.undersample_day_num,
-            use_night_sampler=True,
+            use_night_sampler=args.night_sampler, #use_night_sampler=True,
             night_day_labels=args.night_day_labels,
             early_stop_patience=(
                 EARLY_STOP_PATIENCE if args.early_stop else None

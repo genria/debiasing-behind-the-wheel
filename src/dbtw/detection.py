@@ -80,10 +80,20 @@ def load_detector(name: str, weights: Path, device: torch.device) -> Detector:
     """
     state = torch.load(weights, map_location="cpu", weights_only=True)
     if name == "yolox":
-        yolox_model = yolox.build()
-        yolox_model.load_state_dict(state)
-        yolox_model.to(device)
-        return lambda image: yolox.detect(yolox_model, yolox.prepare(image, device))
+        for key in ("model", "state_dict"):
+            if key in state:
+                state = state[key]
+                break
+
+        num_classes = state["bbox_head.multi_level_conv_cls.0.weight"].shape[0]
+
+        yolox_model = yolox.build(num_classes=num_classes)
+        yolox_model.load_state_dict(state, strict=True)
+        yolox_model.to(device).eval()
+
+        return lambda image: yolox.detect(
+            yolox_model, yolox.prepare(image, device)
+        )
     if name == "retinanet":
         retinanet_model = retinanet.build()
         retinanet_model.load_state_dict(state)
