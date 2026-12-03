@@ -80,7 +80,9 @@ def load_detector(name: str, weights: Path, device: torch.device) -> Detector:
     """
     state = torch.load(weights, map_location="cpu", weights_only=True)
     if name == "yolox":
-        yolox_model = yolox.build()
+        # The converted COCO checkpoint has 80 classes, the nuImages fine-tunes 1 (person); class 0 is person in both
+        cls_bias = state.get("bbox_head.multi_level_conv_cls.0.bias")
+        yolox_model = yolox.build(cls_bias.shape[0] if cls_bias is not None else yolox.NUM_CLASSES)
         yolox_model.load_state_dict(state)
         yolox_model.to(device)
         return lambda image: yolox.detect(yolox_model, yolox.prepare(image, device))
