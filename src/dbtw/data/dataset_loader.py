@@ -28,7 +28,6 @@ class NuImagesDataset(Dataset):
         self,
         root: str | Path,
         split: str,
-        return_group: bool = False,
         person_only: bool = False,
         age_debiasing: bool = False,
         night_debiasing: bool = False,
@@ -38,6 +37,7 @@ class NuImagesDataset(Dataset):
     ):
         self.root = Path(root)
         self.age_debiasing = age_debiasing
+        self.night_debiasing = night_debiasing
         self.undersample_adults_num = undersample_adults_num
         self.undersample_day_num = undersample_day_num
         self.night_day_labels = {}
@@ -59,8 +59,7 @@ class NuImagesDataset(Dataset):
                 }
 
         if (
-            return_group
-            or night_debiasing
+            night_debiasing
             or undersample_day_num > 0
         ) and not self.night_day_labels:
             raise ValueError(
@@ -74,7 +73,6 @@ class NuImagesDataset(Dataset):
         )
 
         self.person_only = person_only
-        self.return_group = return_group
 
         self.group_to_id = {"day": 0, "night": 1}
 
@@ -171,7 +169,7 @@ class NuImagesDataset(Dataset):
             targets[:, 0] = 0
 
             
-        if self.return_group:
+        if self.night_debiasing:
             filename = sample["filename"].replace("\\", "/")
             label = self.night_day_labels.get(filename)
 

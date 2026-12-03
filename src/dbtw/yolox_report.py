@@ -66,9 +66,9 @@ METRIC_LABELS = {
     "demographic_parity": "Demographic parity (detection rate)",
     "conditional_statistical_parity": "Conditional statistical parity (height-standardised detection rate)",
     "equal_opportunity": "Equal opportunity (TPR)",
-    "equalized_odds": "Equalised odds (max |TPR gap|, |FPR gap|)",
+    "equalized_odds": "Equalised odds (max TPR gap, FPR gap)",
     "predictive_parity": "Predictive parity (precision)",
-    "sufficiency": "Sufficiency (weighted mean |precision gap| per score bin)",
+    "sufficiency": "Sufficiency (weighted mean / precision gap / per score bin)",
     "fnr": "FNR (miss rate)",
     "fpr": "FPR (false positives per pedestrian)",
     "auroc": "AUROC",
@@ -413,6 +413,49 @@ def dataset_gap_table(gaps: list[Line], attribute: str, models: list[str]) -> li
     return markdown_table(header, rows)
 
 
+def dataset_group_table(groups: list[Line], attribute: str, models: list[str]) -> list[str]:
+    """Each dataset and subgroup with all fairness metrics."""
+
+    header = [
+        "Dataset",
+        "Model",
+        "Group",
+        "TPR",
+        "FNR",
+        "FPR",
+        "Precision",
+        "AUROC",
+        "ECE",
+    ]
+
+    rows: list[list[str]] = []
+
+    for dataset in datasets_of(attribute):
+        for model in models:
+            for group in [*GROUP_NAMES[attribute], "all"]:
+                line = one(
+                    groups,
+                    model=model,
+                    dataset=dataset,
+                    attribute=attribute,
+                    group=group,
+                )
+
+                rows.append([
+                    DATASET_LABELS[dataset],
+                    MODEL_LABELS[model],
+                    group,
+                    fmt(line["tpr"]),
+                    fmt(line["fnr"]),
+                    fmt(line["fpr"]),
+                    fmt(line["precision"]),
+                    fmt(line["auroc"]),
+                    fmt(line["ece"]),
+                ])
+
+    return markdown_table(header, rows)
+
+
 def definitions() -> list[str]:
     """The report's fixed text: units of analysis and metric definitions, from the code's constants."""
     heights = ", ".join(f"{low:.0f}" for low in HEIGHT_BINS[:-1])
@@ -470,6 +513,7 @@ def report_text(groups: list[Line], gaps: list[Line], models: list[str], figures
             (f"Fairness metrics per group and gap, {dataset}", pooled_gap_table(gaps, attribute, models)),
             (f"Group metrics, {dataset}", pooled_group_table(groups, attribute, models)),
             ("Gaps per dataset", dataset_gap_table(gaps, attribute, models)),
+            ("Group metrics per dataset", dataset_group_table(groups, attribute, models))
         ]
         for caption, table in sections:
             table_number += 1

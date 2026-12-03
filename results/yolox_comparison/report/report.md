@@ -120,9 +120,9 @@ Test sets: the authors' labelled images of CityPersons, EuroCity Persons (day an
 | Demographic parity (detection rate) | 0.874 | 0.575 | -0.298* | 0.754 | 0.474 | -0.280* | 0.803 | 0.548 | -0.255* |
 | Conditional statistical parity (height-standardised detection rate) | 0.872 | 0.739 | -0.133 | 0.751 | 0.655 | -0.097 | 0.802 | 0.680 | -0.122 |
 | Equal opportunity (TPR) | 0.874 | 0.575 | -0.298* | 0.754 | 0.474 | -0.280* | 0.803 | 0.548 | -0.255* |
-| Equalised odds (max |TPR gap|, |FPR gap|) | — | — | +0.298 | — | — | +0.280 | — | — | +0.255 |
+| Equalised odds (max TPR gap, FPR gap) | — | — | +0.298 | — | — | +0.280 | — | — | +0.255 |
 | Predictive parity (precision) | 0.938 | 0.859 | -0.079* | 0.945 | 0.884 | -0.061* | 0.872 | 0.722 | -0.150* |
-| Sufficiency (weighted mean |precision gap| per score bin) | — | — | +0.046 | — | — | +0.039 | — | — | +0.087 |
+| Sufficiency (weighted mean / precision gap / per score bin) | — | — | +0.046 | — | — | +0.039 | — | — | +0.087 |
 | FNR (miss rate) | 0.126 | 0.425 | +0.298* | 0.246 | 0.526 | +0.280* | 0.197 | 0.452 | +0.255* |
 | FPR (false positives per pedestrian) | 0.058 | 0.095 | +0.037 | 0.044 | 0.061 | +0.017 | 0.119 | 0.213 | +0.094 |
 | AUROC | 0.758 | 0.443 | -0.315 | 0.652 | 0.374 | -0.278 | 0.686 | 0.426 | -0.260 |
