@@ -107,7 +107,7 @@ training images are retained.
 Windows PowerShell:
 
 ```powershell
-uv run python -m dbtw.training --nuimages-root "$env:NUIMAGES_ROOT" --weights-dir weights --num-epochs 5 --batch-size 8 --output-dir results/night_dro_5epochs --night-debias --dro-step-size 0.0001 --undersample-day-num 5000 --night-sampler --night-day-labels "$env:NUIMAGES_ROOT/train_label_inspection.csv"
+uv run python -m dbtw.training --nuimages-root "$env:NUIMAGES_ROOT" --weights-dir weights --num-epochs 10 --batch-size 8 --output-dir results/night_dro_10epochs --night-debias --dro-step-size 0.0001 --undersample-day-num 5000 --night-sampler --night-day-labels "$env:NUIMAGES_ROOT/train_label_inspection.csv"
 ```
 
 Linux / WSL:
