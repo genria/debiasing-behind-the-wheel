@@ -1,0 +1,3 @@
+model,condition,pedestrians,detected,missed,miss_rate,miss_rate_low,miss_rate_high
+yolox_s_baseline,day,14935,11546,3389,0.226917,0.220270,0.233704
+yolox_s_baseline,night,5180,3455,1725,0.333012,0.320305,0.345965

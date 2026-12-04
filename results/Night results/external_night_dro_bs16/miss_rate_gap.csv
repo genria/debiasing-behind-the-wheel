@@ -1,0 +1,2 @@
+model,day_miss_rate,night_miss_rate,difference,p_value
+yolox_s_finetuned,0.197389,0.289382,0.091994,5.22415e-43

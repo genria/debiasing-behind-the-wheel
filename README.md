@@ -1,3 +1,23 @@
+# Debiasing Bias Behind the Wheel
+This project focuses on debasing Age and Night biases that were found in [Bias Behind the Wheel](https://arxiv.org/pdf/2308.02935) by Li et al.
+
+The Evaluation Datasets (CityPersons, EuroCity-Day, EuroCity-Night, and BDD100K) and their labels can be accessed and downloaded via their [Fairness-Testing-of-Autonomous-Driving-Systems github repo](https://github.com/xinyuelxy/Bias-Behind-the-Wheel-Fairness-Testing-of-Autonomous-Driving-Systems)
+
+Due to Time and Resource constraints we implemented age and night debiasing techniques on 1 detector: YOLOX. It is important to note that the original paper used YOLOX-x, but we used YOLOX-s
+
+We use NuImages dataset to finetune YOLOX-s for multiple experiments. The dataset can be downloaded from their website [NuScenes/NuImages](https://www.nuscenes.org/nuimages)
+
+Age debiasing techniques include child oversampling, adult undersampling, and loss weighting
+
+Night debiasing techniques include undersampling and [GroupDRO](https://arxiv.org/pdf/1911.08731)
+
+Below are instructions on how to setup and run the code for Age and Night debiasing experiments
+
+Results from the experiments can be found at `results/age_aggregated_report.md` and `results/night_results_tables.md`
+
+Further information about each experiment and their results can be found at `results/age_results` and `results/Night_results`
+
+
 ## Day/Night Group DRO (nuImages)
 
 ### 1. Install Dependencies
