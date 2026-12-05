@@ -543,7 +543,21 @@ def main():
     if args.age_debias:
         # alpha 1: with_loss_weights already applies the ratio; alpha = ratio would apply it twice
         yolox_model = yolox.build(weight_alpha=1.0, num_classes=1)
-
+        train_yolox_tuned(
+            yolox_model, yolox_weights, nuimages_dir, output_dir, args.num_epochs, args.batch_size, device,
+            age_debiasing=True,
+            age_loss_ratio=args.age_loss_ratio,
+            sampler_boost=args.age_sampler_boost,
+            early_stop_patience=EARLY_STOP_PATIENCE if args.early_stop else None,
+        )
+    elif args.night_debias:
+        yolox_model = yolox.build(num_classes=1)
+        train_yolox_tuned(
+            yolox_model, yolox_weights, nuimages_dir, output_dir, args.num_epochs, args.batch_size, device,
+            night_debias=True,
+            dro_step_size=args.dro_step_size,
+            early_stop_patience=EARLY_STOP_PATIENCE if args.early_stop else None,
+        )
     else:
         yolox_model = yolox.build(num_classes=1)
 
