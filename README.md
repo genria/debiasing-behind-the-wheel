@@ -239,3 +239,98 @@ day/night fairness gaps and the accuracy-fairness trade-off.
 
 The ERM training command will be added once its sampling
 configuration has been verified.
+
+## Age Debiasing Configurations and Evaluations
+
+### Preparation (once)
+
+```bash
+# 1. The work container is running. If this prints nothing, create it with: make container
+podman ps --filter name=dbtw --format '{{.Names}} {{.Status}}'
+
+# 2. The container's environment matches uv.lock
+podman exec -w /workspace/dbtw dbtw make deps
+
+# 3. The GPU is visible; expect True
+podman exec -w /workspace/dbtw dbtw uv run python -c "import torch; print(torch.cuda.is_available())"
+
+# 4. nuImages is in place: expect samples, v1.0-train and v1.0-val
+podman exec -w /workspace/dbtw dbtw ls data/nuimages
+
+# 5. The checkpoints. Training starts from yolox_s_person.pt (the single-class YOLOX-S);
+#    yolox_s.pt (COCO YOLOX-S) is its source. Skip 6-7 for each one that is listed here
+podman exec dbtw ls /workspace/data/converted
+
+# 6. (if yolox_s.pt is missing) Convert the COCO YOLOX-S checkpoint
+podman exec -w /workspace/dbtw dbtw uv run python scripts/convert_yolox.py --out /workspace/data/converted/yolox_s.pt
+
+# 7. (if yolox_s_person.pt is missing) Cut it down to the person class. convert_person_weights.py reads and
+#    writes the fixed paths weights/yolox_s.pt and weights/yolox_s_person.pt in the repository (*.pt is
+#    git-ignored), so stage the input there and move the output to the converted folder
+podman exec -w /workspace/dbtw dbtw mkdir -p weights
+podman exec -w /workspace/dbtw dbtw cp /workspace/data/converted/yolox_s.pt weights/yolox_s.pt
+podman exec -w /workspace/dbtw dbtw uv run python convert_person_weights.py
+podman exec -w /workspace/dbtw dbtw cp weights/yolox_s_person.pt /workspace/data/converted/yolox_s_person.pt
+
+podman exec -w /workspace/dbtw dbtw uv run python -u -m dbtw.training --nuimages-root data/nuimages \
+  --weights-dir /workspace/data/converted --num-epochs 10 --batch-size 8 \
+  --output-dir results/finetune_baseline
+```
+
+### Commands, in order
+```bash
+# Run 1: oversample only
+podman exec -w /workspace/dbtw dbtw uv run python -u -m dbtw.training --nuimages-root data/nuimages \
+  --weights-dir /workspace/data/converted --num-epochs 10 --batch-size 8 \
+  --age-debias --age-loss-ratio 1 --age-sampler-boost 2 \
+  --output-dir results/age_debias/oversample
+podman exec -w /workspace/dbtw dbtw make parity ARGS="--baseline-weights results/finetune_baseline/yolox_tuned_best.pth --finetuned-weights results/age_debias/oversample/yolox_age_debias_best.pth --out-dir results/age_debias/oversample/yolox_comparison"
+podman exec -w /workspace/dbtw dbtw make yolox-report ARGS="--tables-dir results/age_debias/oversample/yolox_comparison --out-dir results/age_debias/oversample/report"
+
+# Run 2: undersample only
+podman exec -w /workspace/dbtw dbtw uv run python -u -m dbtw.training --nuimages-root data/nuimages \
+  --weights-dir /workspace/data/converted --num-epochs 10 --batch-size 8 \
+  --age-debias --age-loss-ratio 1 --age-sampler-boost 1 --undersample-adults-num 5000 \
+  --output-dir results/age_debias/undersample
+podman exec -w /workspace/dbtw dbtw make parity ARGS="--baseline-weights results/finetune_baseline/yolox_tuned_best.pth --finetuned-weights results/age_debias/undersample/yolox_age_debias_best.pth --out-dir results/age_debias/undersample/yolox_comparison"
+podman exec -w /workspace/dbtw dbtw make yolox-report ARGS="--tables-dir results/age_debias/undersample/yolox_comparison --out-dir results/age_debias/undersample/report"
+
+# Run 3: over & undersample
+podman exec -w /workspace/dbtw dbtw uv run python -u -m dbtw.training --nuimages-root data/nuimages \
+  --weights-dir /workspace/data/converted --num-epochs 10 --batch-size 8 \
+  --age-debias --age-loss-ratio 1 --age-sampler-boost 2 --undersample-adults-num 5000 \
+  --output-dir results/age_debias/over_undersample
+podman exec -w /workspace/dbtw dbtw make parity ARGS="--baseline-weights results/finetune_baseline/yolox_tuned_best.pth --finetuned-weights results/age_debias/over_undersample/yolox_age_debias_best.pth --out-dir results/age_debias/over_undersample/yolox_comparison"
+podman exec -w /workspace/dbtw dbtw make yolox-report ARGS="--tables-dir results/age_debias/over_undersample/yolox_comparison --out-dir results/age_debias/over_undersample/report"
+
+# Run 4: loss weighting only
+podman exec -w /workspace/dbtw dbtw uv run python -u -m dbtw.training --nuimages-root data/nuimages \
+  --weights-dir /workspace/data/converted --num-epochs 10 --batch-size 8 \
+  --age-debias --age-loss-ratio 1.5 --age-sampler-boost 1 \
+  --output-dir results/age_debias/loss_weight
+podman exec -w /workspace/dbtw dbtw make parity ARGS="--baseline-weights results/finetune_baseline/yolox_tuned_best.pth --finetuned-weights results/age_debias/loss_weight/yolox_age_debias_best.pth --out-dir results/age_debias/loss_weight/yolox_comparison"
+podman exec -w /workspace/dbtw dbtw make yolox-report ARGS="--tables-dir results/age_debias/loss_weight/yolox_comparison --out-dir results/age_debias/loss_weight/report"
+
+# Run 5: loss weighting & over/undersampling
+podman exec -w /workspace/dbtw dbtw uv run python -u -m dbtw.training --nuimages-root data/nuimages \
+  --weights-dir /workspace/data/converted --num-epochs 10 --batch-size 8 \
+  --age-debias --age-loss-ratio 1.5 --age-sampler-boost 2 --undersample-adults-num 5000 \
+  --output-dir results/age_debias/loss_weight_over_undersample
+podman exec -w /workspace/dbtw dbtw make parity ARGS="--baseline-weights results/finetune_baseline/yolox_tuned_best.pth --finetuned-weights results/age_debias/loss_weight_over_undersample/yolox_age_debias_best.pth --out-dir results/age_debias/loss_weight_over_undersample/yolox_comparison"
+podman exec -w /workspace/dbtw dbtw make yolox-report ARGS="--tables-dir results/age_debias/loss_weight_over_undersample/yolox_comparison --out-dir results/age_debias/loss_weight_over_undersample/report"
+
+# Run 6: loss weighting & obj weighting
+podman exec -w /workspace/dbtw dbtw uv run python -u -m dbtw.training --nuimages-root data/nuimages \
+  --weights-dir /workspace/data/converted --num-epochs 10 --batch-size 8 \
+  --age-debias --age-weight-obj --age-loss-ratio 1.5 --age-sampler-boost 1 \
+  --output-dir results/age_debias/loss_obj_weight
+podman exec -w /workspace/dbtw dbtw make parity ARGS="--baseline-weights results/finetune_baseline/yolox_tuned_best.pth --finetuned-weights results/age_debias/loss_obj_weight/yolox_age_debias_best.pth --out-dir results/age_debias/loss_obj_weight/yolox_comparison"
+podman exec -w /workspace/dbtw dbtw make yolox-report ARGS="--tables-dir results/age_debias/loss_obj_weight/yolox_comparison --out-dir results/age_debias/loss_obj_weight/report"
+
+# Run 7: loss weighting, obj weighting, over/undersampling
+podman exec -w /workspace/dbtw dbtw uv run python -u -m dbtw.training --nuimages-root data/nuimages \
+  --weights-dir /workspace/data/converted --num-epochs 10 --batch-size 8 \
+  --age-debias --age-weight-obj --age-loss-ratio 1.5 --age-sampler-boost 2 --undersample-adults-num 5000 \
+  --output-dir results/age_debias/loss_obj_weight_over_undersample
+podman exec -w /workspace/dbtw dbtw make parity ARGS="--baseline-weights results/finetune_baseline/yolox_tuned_best.pth --finetuned-weights results/age_debias/loss_obj_weight_over_undersample/yolox_age_debias_best.pth --out-dir results/age_debias/loss_obj_weight_over_undersample/yolox_comparison"
+podman exec -w /workspace/dbtw dbtw make yolox-report ARGS="--tables-dir results/age_debias/loss_obj_weight_over_undersample/yolox_comparison --out-dir results/age_debias/loss_obj_weight_over_undersample/report"
