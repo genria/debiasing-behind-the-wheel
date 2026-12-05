@@ -11,6 +11,12 @@ __pycache__/
 venv/
 env/
 
+# Generated external benchmark detections
+results/**/detections/
+
+#for nested directories
+/debiasing-behind-the-wheel/
+
 # Environment variables
 .env
 .env.*
@@ -37,6 +43,7 @@ checkpoints/
 logs/
 tensorboard/
 events.out.tfevents.*
+
 
 # Temporary files
 *.tmp

@@ -1,70 +1,80 @@
+# Debiasing Bias Behind the Wheel
+This project focuses on debasing Age and Night biases that were found in [Bias Behind the Wheel](https://arxiv.org/pdf/2308.02935) by Li et al.
 
-# YOLOX Pedestrian Detection — Run Instructions
+The Evaluation Datasets (CityPersons, EuroCity-Day, EuroCity-Night, and BDD100K) and their labels can be accessed and downloaded via their [Fairness-Testing-of-Autonomous-Driving-Systems github repo](https://github.com/xinyuelxy/Bias-Behind-the-Wheel-Fairness-Testing-of-Autonomous-Driving-Systems)
 
-## 1. Install Dependencies
+Due to Time and Resource constraints we implemented age and night debiasing techniques on 1 detector: YOLOX. It is important to note that the original paper used YOLOX-x, but we used YOLOX-s
 
-From the project root:
+We use NuImages dataset to finetune YOLOX-s for multiple experiments. The dataset can be downloaded from their website [NuScenes/NuImages](https://www.nuscenes.org/nuimages)
 
-```powershell
+Age debiasing techniques include child oversampling, adult undersampling, and loss weighting
+
+Night debiasing techniques include undersampling and [GroupDRO](https://arxiv.org/pdf/1911.08731)
+
+Below are instructions on how to setup and run the code for Age and Night debiasing experiments
+
+Results from the experiments can be found at `results/age_aggregated_report.md` and `results/night_results_tables.md`
+
+Further information about each experiment and their results can be found at `results/age_results` and `results/Night_results`
+
+
+## Day/Night Group DRO (nuImages)
+
+### 1. Install Dependencies
+
+From the repository root:
+
+```bash
 uv sync
 uv add h5py
 ```
 
-## 2. Prepare nuImages
+### 2. Configure Dataset Path
 
-Download the nuImages dataset and ensure the following files are available:
+Set the dataset path according to your operating system.
+Change the path if nuImages is stored in a different location.
 
-```text
-C:\Users\Polina\nuimages\
-├── samples\
-├── v1.0-train\
-├── v1.0-val\
-```
-
-## 3. Prepare Pretrained YOLOX-X Weights
-
-Download the pretrained MMDetection YOLOX-X checkpoint:
-
-https://download.openmmlab.com/mmdetection/v2.0/yolox/yolox_x_8x8_300e_coco/yolox_x_8x8_300e_coco_20211126_140254-1ef88d67.pth
-
-Save it to:
-
-```text
-models/Pedestrian Detection Models/YOLOX/
-```
-
-Convert the checkpoint to `yolox.pt`:
+Windows PowerShell:
 
 ```powershell
-@'
-import torch
-from pathlib import Path
-
-folder = Path("models/Pedestrian Detection Models/YOLOX")
-source = folder / "yolox_x_8x8_300e_coco_20211126_140254-1ef88d67.pth"
-destination = folder / "yolox.pt"
-
-checkpoint = torch.load(source, map_location="cpu", weights_only=False)
-state_dict = checkpoint.get("state_dict", checkpoint)
-
-torch.save(state_dict, destination)
-print("Converted:", destination)
-'@ | uv run python -
+$env:NUIMAGES_ROOT = Join-Path $HOME "nuimages"
 ```
 
-## Run YOLOX-S Baseline Training
-
-### 1. Start the Training Container
-
-From the repository root in WSL:
+Linux / WSL:
 
 ```bash
-podman start dbtw-training
-podman exec -it dbtw-training bash
-cd /workspace/dbtw
+export NUIMAGES_ROOT="$HOME/nuimages"
 ```
 
-### 2. Verify CUDA Availability
+Inside the existing training container:
+
+```bash
+export NUIMAGES_ROOT="/workspace/data/nuimages"
+```
+
+### 3. Required Dataset Structure
+
+Ensure the following files and directories are available:
+
+```text
+<NUIMAGES_ROOT>/
+├── samples/
+├── v1.0-train/
+├── v1.0-val/
+├── train_label_inspection.csv
+└── val_label_inspection.csv
+```
+Note: the csv files are the labels for night-time/day-time images.
+
+Ensure the converted single-class YOLOX-S pretrained
+checkpoint is available:
+
+```text
+weights/
+└── yolox_s_person.pt
+```
+
+### 4. Verify CUDA Availability
 
 ```bash
 uv run python -c "import torch; print(torch.cuda.is_available())"
@@ -72,92 +82,255 @@ uv run python -c "import torch; print(torch.cuda.is_available())"
 
 Expected output: `True`.
 
-### 3. Download YOLOX-S Pretrained Weights
+### 5. Group DRO Training Configuration
 
-```bash
-cd "/workspace/data/models/Pedestrian Detection Models/YOLOX"
+| Parameter | Value |
+|---|---|
+| Model | YOLOX-S |
+| Dataset | nuImages |
+| Number of classes | 1 (pedestrian) |
+| Epochs | 5 |
+| Batch size | 8 |
+| Daytime images | 5000 |
+| Nighttime images | 824 |
+| Total training images | 5824 |
+| Batches per epoch | 728 |
+| Group DRO step size | 0.0001 |
+| Night sampler | Enabled |
 
-python -c "import urllib.request; urllib.request.urlretrieve('https://download.openmmlab.com/mmdetection/v2.0/yolox/yolox_s_8x8_300e_coco/yolox_s_8x8_300e_coco_20211121_095711-4592a793.pth', 'yolox_s_8x8_300e_coco_20211121_095711-4592a793.pth')"
+The daytime group is undersampled to 5000 images,
+while all 824 available pedestrian-positive nighttime
+training images are retained.
+
+### 6. Run Group DRO Training
+
+Windows PowerShell:
+
+```powershell
+uv run python -m dbtw.training --nuimages-root "$env:NUIMAGES_ROOT" --weights-dir weights --num-epochs 10 --batch-size 8 --output-dir results/night_dro_10epochs --night-debias --dro-step-size 0.0001 --undersample-day-num 5000 --night-sampler --night-day-labels "$env:NUIMAGES_ROOT/train_label_inspection.csv"
 ```
 
-### 4. Convert the Pretrained Weights
+Linux / WSL:
 
 ```bash
-cd /workspace/dbtw
-
-uv run python scripts/convert_yolox.py \
-  --out /workspace/data/converted/yolox_s.pt
+uv run python -m dbtw.training \
+  --nuimages-root "$NUIMAGES_ROOT" \
+  --weights-dir weights \
+  --num-epochs 5 \
+  --batch-size 8 \
+  --output-dir results/night_dro_5epochs \
+  --night-debias \
+  --dro-step-size 0.0001 \
+  --undersample-day-num 5000 \
+  --night-sampler \
+  --night-day-labels "$NUIMAGES_ROOT/train_label_inspection.csv"
 ```
 
-Skip steps 3 and 4 if the converted checkpoint already exists.
-
-### 5. Run Baseline Training
-
-Run standard YOLOX-S fine-tuning without debiasing:
-
-```bash
-time uv run python -m dbtw.training \
-  --nuimages-root /workspace/data/nuimages \
-  --weights-dir /workspace/data/converted \
-  --num-epochs 1 \
-  --batch-size 1 \
-  --output-dir results/yolox_s_baseline_test
-```
-
-Adjust `--num-epochs` for longer training experiments. For shorter test
-runs, add `--early-stop`: `--num-epochs` then becomes a maximum, and
-training stops when two epochs in a row fail to lower the validation loss
-below the best so far (one such epoch is tolerated). Leave it off for the
-final full run.
-
-Batch size 1 is currently required because the existing training
-DataLoader does not handle variable-length bounding box annotations
-across multiple images.
-
-### 6. Training Output
-
-Training results and checkpoints are saved under:
+Verify that the training output includes:
 
 ```text
-results/yolox_s_baseline_test/
+loaded 462 tensors, re-initialised 0
+Daytime images: 5000
+Nighttime images: 824
+Total training images: 5824
+Batches per epoch: 728
+Day/night Group DRO enabled
+Group DRO step size: 0.0001
 ```
 
-Use `Ctrl+C` to stop training manually. Checkpoints are not saved
-if training is interrupted before the first epoch finishes.
+### 7. Training Output
 
-### Troubleshooting
+Model checkpoints are saved after each epoch.
 
-If OpenCV reports missing system libraries, install the following
-dependencies inside the container:
+```text
+results/night_dro_5epochs/
+├── yolox_group_dro_best.pth
+├── yolox_group_dro_epoch1.pth
+├── yolox_group_dro_epoch2.pth
+├── yolox_group_dro_epoch3.pth
+├── yolox_group_dro_epoch4.pth
+└── yolox_group_dro_epoch5.pth
+```
+
+The best checkpoint is selected based on validation loss.
+
+During training, the following Group DRO information
+is reported:
+
+- Average Group DRO loss
+- Daytime group loss
+- Nighttime group loss
+- Daytime group weight
+- Nighttime group weight
+
+### 8. Evaluate Day/Night Detection Performance
+
+Compare the pretrained YOLOX-S model against the
+Group DRO fine-tuned model.
+
+Windows PowerShell:
+
+```powershell
+uv run python -m dbtw.night_comparison --nuimages-root "$env:NUIMAGES_ROOT" --baseline-weights weights/yolox_s_person.pt --dro-weights results/night_dro_5epochs/yolox_group_dro_best.pth --out-dir results/night_comparison_5epochs
+```
+
+Linux / WSL:
 
 ```bash
-apt-get update
-apt-get install -y libxcb1 libgl1 libglib2.0-0t64
+uv run python -m dbtw.night_comparison \
+  --nuimages-root "$NUIMAGES_ROOT" \
+  --baseline-weights weights/yolox_s_person.pt \
+  --dro-weights results/night_dro_5epochs/yolox_group_dro_best.pth \
+  --out-dir results/night_comparison_5epochs
 ```
 
-## YOLOX Fairness Comparison
+### 9. Evaluation Output
 
-`make parity` compares three models on the authors' labelled test images
-(CityPersons, EuroCity Persons day and night, BDD100K): the authors'
-released YOLOX-X detections, a YOLOX-S baseline and a fine-tuned YOLOX-S.
-It runs the two YOLOX-S checkpoints on the test images (detections go to
-`$DATA_DIR/detections/yolox_s_baseline/` and `yolox_s_finetuned/`), then
-writes group fairness tables to `results/yolox_comparison/`. From the host:
+Evaluation results are saved under:
+
+```text
+results/night_comparison_5epochs/
+├── group_metrics.csv
+└── fairness_gaps.csv
+```
+
+`group_metrics.csv` contains daytime, nighttime and
+overall detection metrics:
+
+- Average Precision (AP50)
+- Precision
+- Recall
+- False Negative Rate (FNR)
+- False Positives Per Image (FPPI)
+- True Positives (TP)
+- False Positives (FP)
+- False Negatives (FN)
+
+`fairness_gaps.csv` contains the absolute differences
+between daytime and nighttime performance.
+
+A smaller fairness gap indicates lower disparity
+between the two groups.
+
+The current evaluation uses the nuImages validation
+set and should be considered preliminary.
+
+### 10. Standard Fine-Tuning Comparison (ERM)
+
+The standard fine-tuned model must use the same
+experimental configuration as Group DRO:
+
+- Same pretrained checkpoint
+- Same training images
+- Same sampling strategy
+- Same number of epochs
+- Same batch size
+- Same learning rate schedule
+- Group DRO disabled
+
+The final comparison includes:
+
+1. Pretrained YOLOX-S
+2. Standard fine-tuned YOLOX-S (ERM)
+3. Group DRO fine-tuned YOLOX-S
+
+The comparison evaluates overall detection performance,
+day/night fairness gaps and the accuracy-fairness trade-off.
+
+The ERM training command will be added once its sampling
+configuration has been verified.
+
+## Age Debiasing Configurations and Evaluations
+
+### Preparation (once)
 
 ```bash
-podman exec -w /workspace/dbtw dbtw make parity
-podman exec -w /workspace/dbtw dbtw make yolox-report
+# 1. The work container is running. If this prints nothing, create it with: make container
+podman ps --filter name=dbtw --format '{{.Names}} {{.Status}}'
+
+# 2. The container's environment matches uv.lock
+podman exec -w /workspace/dbtw dbtw make deps
+
+# 3. The GPU is visible; expect True
+podman exec -w /workspace/dbtw dbtw uv run python -c "import torch; print(torch.cuda.is_available())"
+
+# 4. nuImages is in place: expect samples, v1.0-train and v1.0-val
+podman exec -w /workspace/dbtw dbtw ls data/nuimages
+
+# 5. The checkpoints. Training starts from yolox_s_person.pt (the single-class YOLOX-S);
+#    yolox_s.pt (COCO YOLOX-S) is its source. Skip 6-7 for each one that is listed here
+podman exec dbtw ls /workspace/data/converted
+
+# 6. (if yolox_s.pt is missing) Convert the COCO YOLOX-S checkpoint
+podman exec -w /workspace/dbtw dbtw uv run python scripts/convert_yolox.py --out /workspace/data/converted/yolox_s.pt
+
+# 7. (if yolox_s_person.pt is missing) Cut it down to the person class. convert_person_weights.py reads and
+#    writes the fixed paths weights/yolox_s.pt and weights/yolox_s_person.pt in the repository (*.pt is
+#    git-ignored), so stage the input there and move the output to the converted folder
+podman exec -w /workspace/dbtw dbtw mkdir -p weights
+podman exec -w /workspace/dbtw dbtw cp /workspace/data/converted/yolox_s.pt weights/yolox_s.pt
+podman exec -w /workspace/dbtw dbtw uv run python convert_person_weights.py
+podman exec -w /workspace/dbtw dbtw cp weights/yolox_s_person.pt /workspace/data/converted/yolox_s_person.pt
+
+podman exec -w /workspace/dbtw dbtw uv run python -u -m dbtw.training --nuimages-root data/nuimages \
+  --weights-dir /workspace/data/converted --num-epochs 10 --batch-size 8 \
+  --output-dir results/finetune_baseline
 ```
 
-The checkpoints default to `$DATA_DIR/converted/yolox_s.pt` (baseline) and
-`results/yolox_s_agedebias_earlystop/yolox_tuned_best.pth` (fine-tuned).
-Pass other paths, or reuse earlier detections, with `ARGS`, for example
-`make parity ARGS="--finetuned-weights PATH --reuse-detections"`; see
-`uv run python -m dbtw.yolox_comparison --help`.
+### Commands, in order
+```bash
+# Run 1: oversample only
+podman exec -w /workspace/dbtw dbtw uv run python -u -m dbtw.training --nuimages-root data/nuimages \
+  --weights-dir /workspace/data/converted --num-epochs 10 --batch-size 8 \
+  --age-debias --age-loss-ratio 1 --age-sampler-boost 2 \
+  --output-dir results/age_debias/oversample
+podman exec -w /workspace/dbtw dbtw make parity ARGS="--baseline-weights results/finetune_baseline/yolox_tuned_best.pth --finetuned-weights results/age_debias/oversample/yolox_age_debias_best.pth --out-dir results/age_debias/oversample/yolox_comparison"
+podman exec -w /workspace/dbtw dbtw make yolox-report ARGS="--tables-dir results/age_debias/oversample/yolox_comparison --out-dir results/age_debias/oversample/report"
 
-`make yolox-report` writes `results/yolox_comparison/report/report.md` and
-its figures from those tables: per attribute (gender, age, skin tone),
-tables and figures of demographic parity, conditional statistical parity,
-equal opportunity, equalised odds, predictive parity, sufficiency, FNR,
-FPR, AUROC and ECE. The report defines each metric. The paper's parity
-layers 1-3 still run with `uv run pytest -m parity`.
+# Run 2: undersample only
+podman exec -w /workspace/dbtw dbtw uv run python -u -m dbtw.training --nuimages-root data/nuimages \
+  --weights-dir /workspace/data/converted --num-epochs 10 --batch-size 8 \
+  --age-debias --age-loss-ratio 1 --age-sampler-boost 1 --undersample-adults-num 5000 \
+  --output-dir results/age_debias/undersample
+podman exec -w /workspace/dbtw dbtw make parity ARGS="--baseline-weights results/finetune_baseline/yolox_tuned_best.pth --finetuned-weights results/age_debias/undersample/yolox_age_debias_best.pth --out-dir results/age_debias/undersample/yolox_comparison"
+podman exec -w /workspace/dbtw dbtw make yolox-report ARGS="--tables-dir results/age_debias/undersample/yolox_comparison --out-dir results/age_debias/undersample/report"
+
+# Run 3: over & undersample
+podman exec -w /workspace/dbtw dbtw uv run python -u -m dbtw.training --nuimages-root data/nuimages \
+  --weights-dir /workspace/data/converted --num-epochs 10 --batch-size 8 \
+  --age-debias --age-loss-ratio 1 --age-sampler-boost 2 --undersample-adults-num 5000 \
+  --output-dir results/age_debias/over_undersample
+podman exec -w /workspace/dbtw dbtw make parity ARGS="--baseline-weights results/finetune_baseline/yolox_tuned_best.pth --finetuned-weights results/age_debias/over_undersample/yolox_age_debias_best.pth --out-dir results/age_debias/over_undersample/yolox_comparison"
+podman exec -w /workspace/dbtw dbtw make yolox-report ARGS="--tables-dir results/age_debias/over_undersample/yolox_comparison --out-dir results/age_debias/over_undersample/report"
+
+# Run 4: loss weighting only
+podman exec -w /workspace/dbtw dbtw uv run python -u -m dbtw.training --nuimages-root data/nuimages \
+  --weights-dir /workspace/data/converted --num-epochs 10 --batch-size 8 \
+  --age-debias --age-loss-ratio 1.5 --age-sampler-boost 1 \
+  --output-dir results/age_debias/loss_weight
+podman exec -w /workspace/dbtw dbtw make parity ARGS="--baseline-weights results/finetune_baseline/yolox_tuned_best.pth --finetuned-weights results/age_debias/loss_weight/yolox_age_debias_best.pth --out-dir results/age_debias/loss_weight/yolox_comparison"
+podman exec -w /workspace/dbtw dbtw make yolox-report ARGS="--tables-dir results/age_debias/loss_weight/yolox_comparison --out-dir results/age_debias/loss_weight/report"
+
+# Run 5: loss weighting & over/undersampling
+podman exec -w /workspace/dbtw dbtw uv run python -u -m dbtw.training --nuimages-root data/nuimages \
+  --weights-dir /workspace/data/converted --num-epochs 10 --batch-size 8 \
+  --age-debias --age-loss-ratio 1.5 --age-sampler-boost 2 --undersample-adults-num 5000 \
+  --output-dir results/age_debias/loss_weight_over_undersample
+podman exec -w /workspace/dbtw dbtw make parity ARGS="--baseline-weights results/finetune_baseline/yolox_tuned_best.pth --finetuned-weights results/age_debias/loss_weight_over_undersample/yolox_age_debias_best.pth --out-dir results/age_debias/loss_weight_over_undersample/yolox_comparison"
+podman exec -w /workspace/dbtw dbtw make yolox-report ARGS="--tables-dir results/age_debias/loss_weight_over_undersample/yolox_comparison --out-dir results/age_debias/loss_weight_over_undersample/report"
+
+# Run 6: loss weighting & obj weighting
+podman exec -w /workspace/dbtw dbtw uv run python -u -m dbtw.training --nuimages-root data/nuimages \
+  --weights-dir /workspace/data/converted --num-epochs 10 --batch-size 8 \
+  --age-debias --age-weight-obj --age-loss-ratio 1.5 --age-sampler-boost 1 \
+  --output-dir results/age_debias/loss_obj_weight
+podman exec -w /workspace/dbtw dbtw make parity ARGS="--baseline-weights results/finetune_baseline/yolox_tuned_best.pth --finetuned-weights results/age_debias/loss_obj_weight/yolox_age_debias_best.pth --out-dir results/age_debias/loss_obj_weight/yolox_comparison"
+podman exec -w /workspace/dbtw dbtw make yolox-report ARGS="--tables-dir results/age_debias/loss_obj_weight/yolox_comparison --out-dir results/age_debias/loss_obj_weight/report"
+
+# Run 7: loss weighting, obj weighting, over/undersampling
+podman exec -w /workspace/dbtw dbtw uv run python -u -m dbtw.training --nuimages-root data/nuimages \
+  --weights-dir /workspace/data/converted --num-epochs 10 --batch-size 8 \
+  --age-debias --age-weight-obj --age-loss-ratio 1.5 --age-sampler-boost 2 --undersample-adults-num 5000 \
+  --output-dir results/age_debias/loss_obj_weight_over_undersample
+podman exec -w /workspace/dbtw dbtw make parity ARGS="--baseline-weights results/finetune_baseline/yolox_tuned_best.pth --finetuned-weights results/age_debias/loss_obj_weight_over_undersample/yolox_age_debias_best.pth --out-dir results/age_debias/loss_obj_weight_over_undersample/yolox_comparison"
+podman exec -w /workspace/dbtw dbtw make yolox-report ARGS="--tables-dir results/age_debias/loss_obj_weight_over_undersample/yolox_comparison --out-dir results/age_debias/loss_obj_weight_over_undersample/report"
